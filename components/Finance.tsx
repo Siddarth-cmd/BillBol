@@ -7,7 +7,7 @@ import { readFinance, readTerms, writeFinance, paise, paymentBalance, type Finan
 
 const field = (f: FormData, key: string) => String(f.get(key) ?? "").trim();
 const problem = (e: unknown) => e instanceof Error ? e.message : "Unable to reach your garage.";
-type Props = { garageId: string; owner: boolean; invoices: CloudInvoice[]; jobs?: CloudJob[] };
+type Props = { mode?: "summary"|"inventory"|"invoices"|"settings"; garageId: string; owner: boolean; invoices: CloudInvoice[]; jobs?: CloudJob[] };
 type Run = (action: string, body: () => Record<string, unknown>, done?: () => void) => void;
 
 export function InvoiceBreakdown({ invoice }: { invoice: CloudInvoice }) {
@@ -70,9 +70,10 @@ function StockForm({ part, busy, run }: { part?: Part; busy: boolean; run: Run }
 }
 
 export default function Finance(props: Props) {
+
   return props.owner ? <OwnerFinance key={props.garageId} {...props}/> : null;
 }
-function OwnerFinance({ garageId, invoices }: Props) {
+function OwnerFinance({ garageId, invoices, mode }: Props) {
   const [data, setData] = useState<FinanceData | null>(null), [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
   const lock = useRef(false);
   const [search, setSearch] = useState(""), [low, setLow] = useState(false), [partId, setPartId] = useState(""), [limit, setLimit] = useState(20);
@@ -102,7 +103,7 @@ function OwnerFinance({ garageId, invoices }: Props) {
     <p>{lowCount} low-stock items · Outstanding payments {money(outstanding)}</p>
     <button className="secondary" disabled={busy} onClick={()=>void load().then(()=>setMsg("Balances refreshed."),e=>setMsg(problem(e)))}>Refresh balances</button>
     <p role="status">{msg}</p>
-    <details><summary>Spare parts and stock movements</summary>
+    {(!mode||mode==="inventory")&&<details open={mode==="inventory"}><summary>Spare parts and stock movements</summary>
       <p>Use the same name and unit on the stock item and repair entry. Confirming completed work deducts its stock. Updating the quantity records the difference.</p>
       <details><summary>Add a spare part</summary><StockForm busy={busy} run={run}/></details>
       <label>Search stock<input value={search} onChange={e=>setSearch(e.target.value)}/></label>
@@ -126,7 +127,7 @@ function OwnerFinance({ garageId, invoices }: Props) {
         {m.reason} · Balance {m.balance} · {displayDate(m.created_at)}</p>)}
       {moves.length>limit&&<button className="secondary" onClick={()=>setLimit(limit+20)}>Show older movements</button>}
     </details>
-    <details><summary>Billing preferences</summary>
+    }{(!mode||mode==="settings")&&<details open={mode==="settings"}><summary>Billing preferences</summary>
       <form className="formgrid" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);
         run("billing",()=>({contact:field(f,"contact"),taxBps:paise(field(f,"tax"))}));}}>
         <label>Garage address and contact for receipts<textarea name="contact" maxLength={240} defaultValue={data.billing.contact}/></label>
@@ -134,7 +135,7 @@ function OwnerFinance({ garageId, invoices }: Props) {
         <button disabled={busy}>Save billing preferences</button>
       </form><p>Tax applies to the discounted subtotal of future invoices.</p>
     </details>
-    <details><summary>Payments</summary>
+    }{(!mode||mode==="invoices")&&<details open={mode==="invoices"}><summary>Payments</summary>
       {!invoice||!balance?<p>Issue an invoice to record a payment.</p>:<>
       <label>Invoice<select value={invoice.id} onChange={e=>setInvoiceId(e.target.value)}>{activeInvoices.map(i=><option key={i.id} value={i.id}>BB-{i.number} · {i.snapshot.customer} · {money(i.total_paise)}</option>)}</select></label>
       <p>Received {money(balance.received)} · Awaiting payment {money(balance.outstanding)} · Pending records {money(balance.pending)}</p>
@@ -153,6 +154,10 @@ function OwnerFinance({ garageId, invoices }: Props) {
           <button disabled={busy}>Confirm payment record reversal</button>
         </form><p>Record a reversal after reconciling any funds outside BillBol.</p></details>}
       </article>)}</>}
-    </details>
+    </details>}
   </section>;
 }
+
+
+
+

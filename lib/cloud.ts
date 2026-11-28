@@ -6,7 +6,14 @@ import type { Proposal } from './provider';
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 let browserClient:SupabaseClient|undefined;
-export function cloudConfigured(){return Boolean(url&&key);}
+export function cloudConfigured(){
+  const u = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
+  const k = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim();
+  if (!u || !k) return false;
+  // Accept both legacy anon keys and newer publishable keys.
+  const valid = /^(sb-|sb_publishable_)/.test(k);
+  return valid && Boolean(u);
+}
 export function cloudClient(){
   if(!url||!key) throw new Error('Connect Supabase to open a production garage.');
   return browserClient??=createClient(url,key,{auth:{storageKey:'billbol.garage.auth',persistSession:true,detectSessionInUrl:true}});

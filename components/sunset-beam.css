@@ -1,0 +1,8 @@
+.bb-sunset{width:min(100%,32rem);border:1px solid #f9731680;border-radius:16px;padding:12px;isolation:isolate}
+.bb-sunset[data-sunset-state=processing]{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b35}
+.bb-sunset[data-sunset-state=listening]{border-color:#f97316}
+@media(prefers-reduced-motion:reduce){.bb-sunset *{animation:none!important;transition:none!important}}
+.bb-sunset{position:relative;min-width:0;max-width:100%}
+.bb-sunset-audio{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:inherit}
+.bb-sunset-audio>div,.bb-sunset-audio>div>span{display:block;width:100%;height:100%}
+.bb-sunset-content{position:relative}

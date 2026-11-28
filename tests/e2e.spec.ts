@@ -38,8 +38,12 @@ test("the landing page and demo entry fit mobile, tablet and desktop", async ({ 
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Your voice\.\s*Your garage\./i);
     await expect(page.getByRole("link", { name: "Access your garage" }).first()).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await expect(page.getByText("₹150", { exact: true }).first()).toBeVisible();
+    const overflow=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,viewport:window.innerWidth,wide:[...document.querySelectorAll('.launch *')].filter(e=>e.getBoundingClientRect().right>window.innerWidth+2).slice(0,5).map(e=>e.className)}));
+    expect(overflow.scroll,JSON.stringify(overflow)).toBeLessThanOrEqual(overflow.viewport);
+    const preview = page.getByText("Voice-to-invoice example", {exact:true});
+    await expect(preview).toBeVisible();
+    for(let stage=0;stage<5;stage++) await page.getByRole("button",{name:"Next example stage"}).click();
+    await expect(page.getByText(/The final invoice awaits confirmed part prices/)).toBeVisible();
     if (width === 1440 || width === 360) await snapshot(page, `landing-${width}`);
   }
 });
@@ -127,5 +131,6 @@ test("a customer-approved sprocket becomes chargeable only after completion and 
   await expect(page.getByText(/copy whatsapp bill/i).first()).toBeVisible();
   expect((await storedJob(page)).invoice?.total).toBe(85000);
 });
+
 
 

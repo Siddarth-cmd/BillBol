@@ -1,4 +1,5 @@
 "use client";
+import SunsetBeam from "./SunsetBeam";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -48,6 +49,7 @@ const maxSeconds = 20;
 
 export default function Voice({ lang, threshold, onTranscript, onAttempt, disabled, instruction }: VoiceProps) {
   const [mode, setMode] = useState<"idle" | "starting" | "listening" | "processing" | "review" | "error">("idle");
+  const [beamStream,setBeamStream] = useState<MediaStream|null>(null);
   const [message, setMessage] = useState("");
   const [transcript, setTranscript] = useState("");
   const [elapsed, setElapsed] = useState(0);
@@ -116,6 +118,7 @@ export default function Voice({ lang, threshold, onTranscript, onAttempt, disabl
       try { recognition.abort(); } catch { /* The browser may already have ended the session. */ }
       closeAudio();
       if (silent) return;
+      setBeamStream(null);
       const seconds = started === undefined ? 0 : Math.min(maxSeconds, ((stopped ?? performance.now()) - started) / 1000);
       const problem = failure || (!text ? errors["no-speech"] : confidence !== undefined && confidence < threshold ? noiseMessage : "");
       handlers.current.onAttempt(seconds, Boolean(problem));
@@ -179,15 +182,16 @@ export default function Voice({ lang, threshold, onTranscript, onAttempt, disabl
 
     async function openMic() {
       try {
-        if (typeof MediaRecorder !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+        if (navigator.mediaDevices?.getUserMedia) {
           const device = await navigator.mediaDevices.getUserMedia({ audio: true });
           if (!active() || released) { device.getTracks().forEach(track => track.stop()); return; }
           stream = device;
+          setBeamStream(device);
           // No data handler, object URL or upload. The short-lived recorder discards its chunks.
           try {
-            recorder = new MediaRecorder(device);
-            recorder.start(250);
-          } catch { closeAudio(); }
+            if (typeof MediaRecorder !== "undefined") recorder = new MediaRecorder(device);
+            recorder?.start(250);
+          } catch { /* Recognition and metering can use the authorized stream. */ }
         }
         if (active() && !released) recognition.start();
       } catch (error) {
@@ -204,7 +208,7 @@ export default function Voice({ lang, threshold, onTranscript, onAttempt, disabl
   const label = mode === "starting" ? "Opening mic…" : listening ? `Listening · ${elapsed}s / 20s` : mode === "processing" ? "Processing speech…" : mode === "error" ? "Hold to retry" : "Hold to speak";
   return <section className="bb-voice-capture" aria-label="Mechanic voice capture">
     {instruction && <p className="bb-voice-instruction"><strong>{instruction}</strong></p>}
-    <button ref={mic} type="button" className="bb-mic-button" aria-label={label} aria-pressed={busy}
+    <SunsetBeam stream={listening?beamStream:null} processing={mode==="processing"}><button ref={mic} type="button" className="bb-mic-button" aria-label={label} aria-pressed={busy}
       disabled={disabled || supported === false || mode === "processing" || mode === "review"}
       onContextMenu={event => event.preventDefault()}
       onPointerDown={event => {
@@ -227,7 +231,7 @@ export default function Voice({ lang, threshold, onTranscript, onAttempt, disabl
       onBlur={() => { if (busy) session.current?.cancel(); }}>
       <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg>
       <span>{label}</span>
-    </button>
+    </button></SunsetBeam>
     <p className="bb-voice-meta">Mic permission · {permission === "prompt" ? "ask on use" : permission} &nbsp;·&nbsp; 20-second limit</p>
     <div role="status" aria-live="polite" className="bb-voice-feedback">
       {supported === false ? "Voice recognition is unavailable in this browser. Type your repair below." :

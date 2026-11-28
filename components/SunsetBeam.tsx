@@ -29,13 +29,14 @@ export default function SunsetBeam({children,geometry,className='',stream=null,p
   const live=Boolean(stream&&!quiet&&!processing);
   // voice-glow 0.5.0 provides the visualiser. Its Pro processing extension
   // is separate, so processing has a static edge and its own accessible text.
-  return <VoiceBeam type={shape} colorVariant="sunset" theme="auto"
-    stream={live?stream:null} active={live} paused={!live}
-    sensitivity={2.8} threshold={0.025} attack={0.12} release={0.34}
-    idle={0} reach={shape==='mobile'?1.25:0.9} spread={0.75} flow={24} bend={0.32}
-    strength={0.85} staticColors className={'bb-sunset '+className}
+  return <div className={'bb-sunset '+className}
     data-sunset-state={processing?'processing':stream?'listening':'idle'}
     data-sunset-motion={quiet?'reduced':'full'}>
-    {children}
-  </VoiceBeam>;
+    {live&&<div className="bb-sunset-audio" aria-hidden="true"><VoiceBeam type={shape} colorVariant="sunset" theme="auto"
+      stream={stream} active sensitivity={2.8} threshold={0.025} attack={0.12} release={0.34}
+      idle={0} reach={shape==='mobile'?1.25:0.9} spread={0.75} flow={24} bend={0.32} strength={0.85} staticColors>
+      <span/>
+    </VoiceBeam></div>}
+    <div className="bb-sunset-content">{children}</div>
+  </div>;
 }

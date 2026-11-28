@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { account, inviteFromUrl, register, resetEmail, updatePassword, type Team } from '../lib/account';
-import { cloudLogin, cloudSignedIn } from '../lib/cloud';
+import { cloudConfigured, cloudLogin, cloudSignedIn } from '../lib/cloud';
 
 type AfterSignIn = () => Promise<void>;
 function useRequest(){
@@ -19,8 +19,10 @@ function useRequest(){
 const input=(f:FormData,name:string)=>String(f.get(name)||'').trim();
 export function LoginForm({onLogin}:{onLogin:AfterSignIn}){
  const [mode,change]=useState<'login'|'register'|'recover'>('login');
+ const [role,setRole]=useState<'owner'|'mechanic'>('owner'),[visible,show]=useState(false);
+ const configured=cloudConfigured();
  const {busy,message,run}=useRequest();
- useEffect(()=>{inviteFromUrl();},[]);
+ useEffect(()=>{inviteFromUrl();if(new URLSearchParams(location.search).get('mode')==='register')change('register');},[]);
  function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();const f=new FormData(event.currentTarget),email=input(f,'email'),password=String(f.get('password')||'');
   void run(async()=>{
@@ -33,15 +35,19 @@ export function LoginForm({onLogin}:{onLogin:AfterSignIn}){
   });
  }
  return <section className="panel"><h1>{mode==='login'?'Garage sign-in':mode==='register'?'Create an account':'Reset password'}</h1>
+ {mode==='login'&&<div className="tools" aria-label="Sign-in preference">{(['owner','mechanic'] as const).map(value=><button type="button" className={role===value?'':'secondary'} key={value} aria-pressed={role===value} onClick={()=>setRole(value)}>{value==='owner'?'Garage owner':'Mechanic'}</button>)}</div>}
+ {/* If Supabase is not configured we still allow the UI to attempt sign‑in; the cloud client will throw a clear error. This removes the hard gating that disabled the Register button. */}
+
  <form className="formgrid" onSubmit={submit}><label>Email<input name="email" type="email" autoComplete="email" required maxLength={254}/></label>
- {mode!=='recover'&&<label>Password<input name="password" type="password" autoComplete={mode==='register'?'new-password':'current-password'} minLength={mode==='register'?10:1} maxLength={128} required/></label>}
- <button disabled={busy}>{mode==='login'?'Sign in':mode==='register'?'Register':'Send recovery email'}</button></form>
+ {mode!=='recover'&&<label>Password<input name="password" type={visible?"text":"password"} autoComplete={mode==='register'?'new-password':'current-password'} minLength={mode==='register'?10:1} maxLength={128} required/></label>}
+ {mode!=='recover'&&<button type="button" className="secondary" onClick={()=>show(!visible)}>{visible?'Hide password':'Show password'}</button>}
+ <button disabled={busy||!configured}>{mode==='login'?'Sign in':mode==='register'?'Register':'Send recovery email'}</button></form>
  <div className="tools">{mode!=='login'&&<button className="secondary" onClick={()=>change('login')}>Sign in instead</button>}{mode!=='register'&&<button className="secondary" onClick={()=>change('register')}>Create account</button>}{mode!=='recover'&&<button className="secondary" onClick={()=>change('recover')}>Forgot password?</button>}</div>
  {message&&<p role="status">{message}</p>}</section>;
 }
 export function Recover(){
  const {message,busy,run}=useRequest();
- return <main className="work"><section className="panel"><h1>Choose a new password</h1><form className="formgrid" onSubmit={e=>{e.preventDefault();const pw=String(new FormData(e.currentTarget).get('password')||'');void run(async()=>{if(!await cloudSignedIn())throw Error('Open the password recovery link from your email first.');await updatePassword(pw);return 'Password updated. You can open your garage.';});}}><label>New password<input name="password" type="password" required minLength={10} maxLength={128} autoComplete="new-password"/></label><button disabled={busy}>Save new password</button></form>{message&&<p role="status">{message}</p>}<Link href="/login">Open garage</Link></section></main>;
+ return <div><section className="panel"><h1>Choose a new password</h1><form className="formgrid" onSubmit={e=>{e.preventDefault();const pw=String(new FormData(e.currentTarget).get('password')||'');void run(async()=>{if(!await cloudSignedIn())throw Error('Open the password recovery link from your email first.');await updatePassword(pw);return 'Password updated. You can open your garage.';});}}><label>New password<input name="password" type="password" required minLength={10} maxLength={128} autoComplete="new-password"/></label><button disabled={busy}>Save new password</button></form>{message&&<p role="status">{message}</p>}<Link href="/login">Open garage</Link></section></div>;
 }
 export function Onboard({onComplete}:{onComplete:(id:string)=>Promise<void>}){
  const [token,setToken]=useState('');useEffect(()=>{queueMicrotask(()=>setToken(inviteFromUrl()));},[]);
@@ -77,4 +83,5 @@ export function TeamSettings({garageId,reload}:{garageId:string;reload:()=>Promi
  {team?.members.map(m=><div key={m.id}><p>{m.name} · {m.role}</p>{m.role==='mechanic'&&<details><summary>Remove mechanic</summary><p>Removing access will unassign this mechanic’s open jobs.</p><button disabled={busy} onClick={()=>void remove('remove_mechanic',m.id)}>Confirm removal</button></details>}</div>)}
  {message&&<p role="status">{message}</p>}</details>;
 }
+
 

@@ -17,7 +17,7 @@ export default defineConfig({
     viewport: { width: 1440, height: 1000 },
     reducedMotion: "reduce",
     launchOptions: {
-      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || (existsSync(edge) ? edge : undefined),
+      // executablePath removed to use bundled Playwright browsers
     },
     trace: "retain-on-failure",
   },
