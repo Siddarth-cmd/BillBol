@@ -508,14 +508,109 @@ a.brand-word:visited,
 .work .notice {
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: var(--os-elevated);
-  color: var(--os-fg);
-  border: 1px solid var(--os-accent);
+  gap: 10px;
+  background: #EFF6FF;
+  color: #1E293B;
+  border: 1px solid #93C5FD;
   border-radius: var(--bb-radius-sm);
-  padding: 10px 14px;
+  padding: 12px 14px;
   font-size: 13.5px;
   margin: 12px 0;
+}
+.work .notice[role='alert'] {
+  background: #FEF2F2;
+  color: #7F1D1D;
+  border-color: #FCA5A5;
+}
+.work .notice :is(p, small, span, strong) {
+  color: inherit;
+}
+.work .voicepanel {
+  background: var(--os-surface);
+  border: 1px solid var(--os-line);
+  color: var(--os-fg);
+}
+.work .response.bb-alert {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--bb-radius-sm);
+  border: 1px solid;
+  text-align: left;
+  margin: 14px auto;
+}
+.work .bb-alert-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.work .bb-alert :is(p, small, li, strong) {
+  color: inherit;
+}
+.work .bb-alert-info {
+  background: #EFF6FF;
+  border-color: #93C5FD;
+  color: #1E293B;
+}
+.work .bb-alert-info .bb-alert-head {
+  color: #1E3A8A;
+}
+.work .bb-alert-success {
+  background: #F0FDF4;
+  border-color: #86EFAC;
+  color: #14532D;
+}
+.work .bb-alert-warning {
+  background: #FFFBEB;
+  border-color: #FCD34D;
+  color: #451A03;
+}
+.work .bb-alert-warning .bb-alert-head {
+  color: #92400E;
+}
+.work .bb-alert-error {
+  background: #FEF2F2;
+  border-color: #FCA5A5;
+  color: #7F1D1D;
+}
+:root[data-theme='dark'] .work .notice {
+  background: #172554;
+  color: #F5F5F4;
+  border-color: #3B82F6;
+}
+:root[data-theme='dark'] .work .notice[role='alert'] {
+  background: #450A0A;
+  color: #FEE2E2;
+  border-color: #EF4444;
+}
+:root[data-theme='dark'] .work .bb-alert-info {
+  background: #172554;
+  border-color: #3B82F6;
+  color: #F5F5F4;
+}
+:root[data-theme='dark'] .work .bb-alert-info .bb-alert-head {
+  color: #93C5FD;
+}
+:root[data-theme='dark'] .work .bb-alert-success {
+  background: #052E16;
+  border-color: #22C55E;
+  color: #ECFDF5;
+}
+:root[data-theme='dark'] .work .bb-alert-warning {
+  background: #451A03;
+  border-color: #F59E0B;
+  color: #FEF3C7;
+}
+:root[data-theme='dark'] .work .bb-alert-warning .bb-alert-head {
+  color: #FBBF24;
+}
+:root[data-theme='dark'] .work .bb-alert-error {
+  background: #450A0A;
+  border-color: #EF4444;
+  color: #FEE2E2;
 }
 
 /* Status badges */

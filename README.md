@@ -2,6 +2,38 @@
 
 BillBol helps independent Indian motorcycle, scooter and electric two-wheeler workshops record repairs as they happen. Owners create a garage, invite mechanics, assign jobs, request customer decisions and issue itemised invoices. Mechanics speak in English, Hindi or Hinglish and confirm the extracted work. Unknown prices stay unresolved until the garage supplies a price.
 
+## Run BillBol — No API Keys Required
+
+Judges and evaluators can run the self-contained BillBol prototype with **zero API keys, zero Supabase credentials, and no `.env` file**:
+
+1. Install [Docker](https://docs.docker.com/get-docker/) (Docker Desktop on Windows/macOS or Docker Engine + Compose plugin on Linux).
+2. Clone the GitHub repository:
+   ```bash
+   git clone https://github.com/Siddarth-cmd/BillBol.git
+   ```
+3. Enter the repository directory:
+   ```bash
+   cd BillBol
+   ```
+4. Start BillBol with one command:
+   ```bash
+   docker compose up --build
+   ```
+5. Open http://localhost:3000 in your browser.
+6. Select **Try prototype** (opens `/demo` with isolated local storage and the deterministic Hinglish repair engine).
+
+**Try a sample Hinglish repair update in the prototype:**
+> `Activa ka engine oil change kiya 350 rupees, brake pads replace kiye 450 rupees aur labour 200 rupees.`
+
+**Prototype vs. Live Production:**
+- **Self-contained prototype (no keys):** Runs completely locally using the deterministic Hinglish/Hindi repair parser (`lib/engine.ts`), browser storage (`localStorage`), and sample two-wheeler jobs/prices. No external database, AI API, or email server is called.
+- **Configured live production:** Enables Supabase Auth & PostgreSQL (with RLS across 9 migrations), Groq GPT OSS 120B extraction, Groq Whisper audio fallback, Gmail SMTP / Resend mechanic invitations, and WhatsApp customer sharing when environment variables are provided (see `.env.example`). Features that require unconfigured external keys display a clear configuration message instead of fabricating results.
+
+**To stop the containers:**
+```bash
+docker compose down
+```
+
 ## Run locally
 
 Use Node 24 and npm from the repository root.

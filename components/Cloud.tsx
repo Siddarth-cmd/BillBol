@@ -1127,6 +1127,7 @@ function CloudCard({
           rows.slice(0, 20).map((e) => e.name),
         );
         if (proposal.uncertain) {
+          if (voice) setInput(inputText);
           setNotice(proposal.clarification || 'Please clarify the repair.');
           return;
         }
@@ -1171,6 +1172,7 @@ function CloudCard({
           return;
         }
       } catch (e) {
+        if (voice) setInput(inputText);
         setNotice(errorText(e) + ' Garage parsing is available.');
         return;
       } finally {
@@ -1181,6 +1183,7 @@ function CloudCard({
 
     hear(next, inputText, prices, voice ? 'voice' : 'text');
     setDraft(next);
+    if (voice && !next.draft) setInput(inputText);
     if (JSON.stringify(next.draft) !== JSON.stringify(draft.draft)) clearReviewed();
   }
 

@@ -19,3 +19,31 @@ it('binds explicitly priced chain labour to the correct repair while asking for 
  expect(j.draft?.items.map(e=>[e.name,e.paise])).toEqual([['Engine oil',null],['Brake pads',null],['Chain adjustment labour',15000]]);
  expect(j.message).toContain('Engine oil');
 });
+
+describe('natural Hinglish engine oil & multi-item phrases',()=>{
+ for(const phrase of [
+  'Engine oil change kiya 350 rupees.',
+  'Engine oil change kiya 350 rupaye.',
+  'Engine oil ek litre 350 rupaye.',
+  'Engine oil 350 ka.',
+  'Engine oil change three hundred fifty rupees.',
+  'Engine oil change teen sau pachaas rupaye.',
+ ]){
+  it('parses '+phrase, ()=>{
+   const j=newJob(sample);
+   hear(j,phrase,[],'voice');
+   expect(j.draft?.items).toHaveLength(1);
+   expect(j.draft?.items[0].name).toBe('Engine oil');
+   expect(j.draft?.items[0].paise).toBe(35000);
+   expect(j.message).not.toContain('Amount unclear');
+  });
+ }
+
+ it('parses Activa multi-item repair into three entries with ₹1,000 subtotal',()=>{
+  const j=newJob(sample);
+  hear(j,'Activa ka engine oil change kiya 350 rupees, brake pads replace kiye 450 rupees aur labour 200 rupees.',[],'voice');
+  expect(j.draft?.items).toHaveLength(3);
+  expect(j.draft?.items.map(e=>[e.name,e.paise])).toEqual([['Engine oil',35000],['Brake pads',45000],['Labour',20000]]);
+  expect(total(j.draft!.items)).toBe(100000);
+ });
+});

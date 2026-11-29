@@ -160,10 +160,18 @@ export function LoginForm({
       )}
 
       {!configured && (
-        <p className="notice" role="status">
-          <AlertCircle size={16} aria-hidden="true" />
-          <span>Connect Supabase in environment variables to enable garage sign-in.</span>
-        </p>
+        <div className="notice" role="status" style={{ display: 'grid', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <AlertCircle size={16} aria-hidden="true" />
+            <span>
+              Cloud authentication (Supabase) is not configured in this environment. Use the self-contained local
+              prototype instead.
+            </span>
+          </div>
+          <Link href="/demo" className="action" style={{ width: '100%' }}>
+            Try prototype (no API keys required)
+          </Link>
+        </div>
       )}
 
       <form style={{ display: 'grid', gap: 14 }} onSubmit={submit}>

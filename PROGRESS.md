@@ -189,6 +189,37 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm test`: 7 test files passed, **50/50** unit/API/PGlite tests passed (including 4 new tests in `tests/polish_profile_stock.test.ts`).
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
 
+## Autonomous QA, Security & Production Readiness Audit (29 November 2026)
+- **Bug Discovered & Fixed:** `amount()` in `lib/engine.ts` did not strip the Hindi/Hinglish word `"hai"`, causing correction phrases like `"Labour 300 nahi, 250 rupees hai."` to fail price parsing. Fixed by stripping `\bhai\b` in `amount()`.
+- **Added Audit Coverage:** Created `tests/audit_scenarios.test.ts` covering Groq/Hinglish Scenarios A–I and a 20-step realistic garage lifecycle in PostgreSQL (PGlite across all 9 migrations).
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed.
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **9 test files, 59/59 tests passed**.
+  - `npm run test:db`: **3/3 PostgreSQL integration suites passed**.
+  - `npm run build`: passed (`task-1109`: 13/13 static pages, 7 dynamic API routes; one transient OneDrive `.next` `EPERM` observed on `task-1133`).
+  - Playwright E2E in sandbox: blocked by `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3219` (Windows sandbox port-binding isolation).
+- **Full Evidence Report:** See `QA_REPORT.md`.
+
+## Hackathon Submission Compliance (Docker & Keyless Prototype) (29 November 2026)
+- **Docker Support:** Added `Dockerfile` (multi-stage `node:24-alpine`, `npm ci`, `npm run build`, `next start -H 0.0.0.0 -p 3000`), `docker-compose.yml` (`3000:3000`, no `env_file`), and `.dockerignore`.
+- **Keyless Prototype Mode:** Updated `app/[...path]/page.tsx` (`force-dynamic`, routes `/demo`, `/dashboard`, `/jobs`, `/customers`, `/insights`, `/settings`, `/price-list` to `Workspace` when Supabase keys are absent, while strictly routing to `Cloud` when Supabase is configured), added `Try prototype` CTA on `components/Landing.tsx` and `LoginForm` (`components/Account.tsx`), and labelled `Workspace.tsx` as `Prototype · No API keys required`.
+- **Judge Documentation & Tests:** Added `Run BillBol — No API Keys Required` to `README.md`, added `tests/keyless_startup.test.ts` (3 tests), and created `SUBMISSION_READINESS.md`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **62/62** passed (10 files), `npm run test:db` **3/3** passed. Live `docker compose up --build` is blocked in sandbox (Docker Desktop daemon not running / `npipe` unavailable) and must be run in Windows PowerShell.
+
+## Hinglish Extraction, Editable Transcript & Alert Contrast Fix (29 November 2026)
+- **Confirmed Root Causes:**
+  1. `"Amount unclear for Engine oil. Give a unit quantity and one price."`: `hear()` in `lib/engine.ts` did not strip common Hindi postpositions/fillers (`ka`, `ke`, `ki`, `mein`, `wala`, `lage`, `hua`, `for`, `of`, etc.) before calling `amount(numeric)`, and `words` lacked several English teens (`thirteen`–`nineteen`) and Hindi numbers (`gyarah`, `barah`, `pandrah`, `pichattar`), while `unitMatch` omitted `ltr`/`set`/`pair`.
+  2. **Pale-green low-contrast clarification card:** `components/JobView.tsx` used `.response` without semantic alert styling, inheriting `background: #e6eddd` from `app/globals.css` while `<p>`/`<small>` inherited `color: var(--os-muted)` (`#A1A1AA` in dark mode) from `app/design-system.css`.
+  3. **Transcript retention:** `JobView.tsx` and `Cloud.tsx` cleared or omitted the editable `TranscriptField` when voice input needed clarification.
+- **Implemented Fixes:**
+  - Updated `lib/engine.ts` (`words`, `unitMatch`, `numeric` filler stripping) to parse all natural Hinglish/English phrases (`Engine oil 350 ka.`, `Engine oil change kiya 350 rupees.`, `Engine oil change three hundred fifty rupees.`, multi-item `₹1,000` repair updates).
+  - Updated `components/JobView.tsx` and `components/Cloud.tsx` to keep recognized voice transcripts editable in `TranscriptField` when clarification is needed.
+  - Added WCAG AA `.bb-alert-info`, `.bb-alert-success`, `.bb-alert-warning`, `.bb-alert-error`, `.work .notice`, and `.work .voicepanel` styles for both light and dark themes in `app/design-system.css`.
+  - Added 7 targeted regression tests in `tests/engine.test.ts`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **69/69** passed (10 files), `npm run test:db` **3/3** passed.
+
 ## Cross-Device Password Recovery & Gmail SMTP Delivery (29 November 2026)
 - **Confirmed Root Causes:**
   1. **Cross-device password recovery:** Supabase JS v2 defaults to PKCE, storing the `code_verifier` in the originating browser's `localStorage`. When the recovery link was opened on a mobile device or different browser, the `code_verifier` was absent, and `Recover()` did not support Supabase's cross-device `token_hash` + `verifyOtp({ token_hash, type: 'recovery' })` flow.
@@ -203,6 +234,37 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm run typecheck`: passed (`tsc --noEmit`).
   - `npm test`: **8 test files, 56/56 tests passed**.
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+
+## Autonomous QA, Security & Production Readiness Audit (29 November 2026)
+- **Bug Discovered & Fixed:** `amount()` in `lib/engine.ts` did not strip the Hindi/Hinglish word `"hai"`, causing correction phrases like `"Labour 300 nahi, 250 rupees hai."` to fail price parsing. Fixed by stripping `\bhai\b` in `amount()`.
+- **Added Audit Coverage:** Created `tests/audit_scenarios.test.ts` covering Groq/Hinglish Scenarios A–I and a 20-step realistic garage lifecycle in PostgreSQL (PGlite across all 9 migrations).
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed.
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **9 test files, 59/59 tests passed**.
+  - `npm run test:db`: **3/3 PostgreSQL integration suites passed**.
+  - `npm run build`: passed (`task-1109`: 13/13 static pages, 7 dynamic API routes; one transient OneDrive `.next` `EPERM` observed on `task-1133`).
+  - Playwright E2E in sandbox: blocked by `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3219` (Windows sandbox port-binding isolation).
+- **Full Evidence Report:** See `QA_REPORT.md`.
+
+## Hackathon Submission Compliance (Docker & Keyless Prototype) (29 November 2026)
+- **Docker Support:** Added `Dockerfile` (multi-stage `node:24-alpine`, `npm ci`, `npm run build`, `next start -H 0.0.0.0 -p 3000`), `docker-compose.yml` (`3000:3000`, no `env_file`), and `.dockerignore`.
+- **Keyless Prototype Mode:** Updated `app/[...path]/page.tsx` (`force-dynamic`, routes `/demo`, `/dashboard`, `/jobs`, `/customers`, `/insights`, `/settings`, `/price-list` to `Workspace` when Supabase keys are absent, while strictly routing to `Cloud` when Supabase is configured), added `Try prototype` CTA on `components/Landing.tsx` and `LoginForm` (`components/Account.tsx`), and labelled `Workspace.tsx` as `Prototype · No API keys required`.
+- **Judge Documentation & Tests:** Added `Run BillBol — No API Keys Required` to `README.md`, added `tests/keyless_startup.test.ts` (3 tests), and created `SUBMISSION_READINESS.md`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **62/62** passed (10 files), `npm run test:db` **3/3** passed. Live `docker compose up --build` is blocked in sandbox (Docker Desktop daemon not running / `npipe` unavailable) and must be run in Windows PowerShell.
+
+## Hinglish Extraction, Editable Transcript & Alert Contrast Fix (29 November 2026)
+- **Confirmed Root Causes:**
+  1. `"Amount unclear for Engine oil. Give a unit quantity and one price."`: `hear()` in `lib/engine.ts` did not strip common Hindi postpositions/fillers (`ka`, `ke`, `ki`, `mein`, `wala`, `lage`, `hua`, `for`, `of`, etc.) before calling `amount(numeric)`, and `words` lacked several English teens (`thirteen`–`nineteen`) and Hindi numbers (`gyarah`, `barah`, `pandrah`, `pichattar`), while `unitMatch` omitted `ltr`/`set`/`pair`.
+  2. **Pale-green low-contrast clarification card:** `components/JobView.tsx` used `.response` without semantic alert styling, inheriting `background: #e6eddd` from `app/globals.css` while `<p>`/`<small>` inherited `color: var(--os-muted)` (`#A1A1AA` in dark mode) from `app/design-system.css`.
+  3. **Transcript retention:** `JobView.tsx` and `Cloud.tsx` cleared or omitted the editable `TranscriptField` when voice input needed clarification.
+- **Implemented Fixes:**
+  - Updated `lib/engine.ts` (`words`, `unitMatch`, `numeric` filler stripping) to parse all natural Hinglish/English phrases (`Engine oil 350 ka.`, `Engine oil change kiya 350 rupees.`, `Engine oil change three hundred fifty rupees.`, multi-item `₹1,000` repair updates).
+  - Updated `components/JobView.tsx` and `components/Cloud.tsx` to keep recognized voice transcripts editable in `TranscriptField` when clarification is needed.
+  - Added WCAG AA `.bb-alert-info`, `.bb-alert-success`, `.bb-alert-warning`, `.bb-alert-error`, `.work .notice`, and `.work .voicepanel` styles for both light and dark themes in `app/design-system.css`.
+  - Added 7 targeted regression tests in `tests/engine.test.ts`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **69/69** passed (10 files), `npm run test:db` **3/3** passed.
 
 ### Customer Portal E2E Regression Fix (`tests/customer.spec.ts`)
 - **Confirmed Root Cause:** During the `components/CustomerAccess.tsx` contrast/layout update, the repair justification line was changed from `<p>Reason for work · {e.reason}</p>` to inline `· Reason: {e.reason}`, and the discount line was changed from `Discount · {money(i.discount_paise)}` to `Discount · −{money(i.discount_paise)}`, causing `tests/customer.spec.ts:19` (`getByText('Reason for work · Pads worn')`) to fail (and would have affected line 26 `Discount · ₹10`).
@@ -223,6 +285,37 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm test`: 8 test files passed, **52/52** unit/API/PGlite tests passed.
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
 
+## Autonomous QA, Security & Production Readiness Audit (29 November 2026)
+- **Bug Discovered & Fixed:** `amount()` in `lib/engine.ts` did not strip the Hindi/Hinglish word `"hai"`, causing correction phrases like `"Labour 300 nahi, 250 rupees hai."` to fail price parsing. Fixed by stripping `\bhai\b` in `amount()`.
+- **Added Audit Coverage:** Created `tests/audit_scenarios.test.ts` covering Groq/Hinglish Scenarios A–I and a 20-step realistic garage lifecycle in PostgreSQL (PGlite across all 9 migrations).
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed.
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **9 test files, 59/59 tests passed**.
+  - `npm run test:db`: **3/3 PostgreSQL integration suites passed**.
+  - `npm run build`: passed (`task-1109`: 13/13 static pages, 7 dynamic API routes; one transient OneDrive `.next` `EPERM` observed on `task-1133`).
+  - Playwright E2E in sandbox: blocked by `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3219` (Windows sandbox port-binding isolation).
+- **Full Evidence Report:** See `QA_REPORT.md`.
+
+## Hackathon Submission Compliance (Docker & Keyless Prototype) (29 November 2026)
+- **Docker Support:** Added `Dockerfile` (multi-stage `node:24-alpine`, `npm ci`, `npm run build`, `next start -H 0.0.0.0 -p 3000`), `docker-compose.yml` (`3000:3000`, no `env_file`), and `.dockerignore`.
+- **Keyless Prototype Mode:** Updated `app/[...path]/page.tsx` (`force-dynamic`, routes `/demo`, `/dashboard`, `/jobs`, `/customers`, `/insights`, `/settings`, `/price-list` to `Workspace` when Supabase keys are absent, while strictly routing to `Cloud` when Supabase is configured), added `Try prototype` CTA on `components/Landing.tsx` and `LoginForm` (`components/Account.tsx`), and labelled `Workspace.tsx` as `Prototype · No API keys required`.
+- **Judge Documentation & Tests:** Added `Run BillBol — No API Keys Required` to `README.md`, added `tests/keyless_startup.test.ts` (3 tests), and created `SUBMISSION_READINESS.md`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **62/62** passed (10 files), `npm run test:db` **3/3** passed. Live `docker compose up --build` is blocked in sandbox (Docker Desktop daemon not running / `npipe` unavailable) and must be run in Windows PowerShell.
+
+## Hinglish Extraction, Editable Transcript & Alert Contrast Fix (29 November 2026)
+- **Confirmed Root Causes:**
+  1. `"Amount unclear for Engine oil. Give a unit quantity and one price."`: `hear()` in `lib/engine.ts` did not strip common Hindi postpositions/fillers (`ka`, `ke`, `ki`, `mein`, `wala`, `lage`, `hua`, `for`, `of`, etc.) before calling `amount(numeric)`, and `words` lacked several English teens (`thirteen`–`nineteen`) and Hindi numbers (`gyarah`, `barah`, `pandrah`, `pichattar`), while `unitMatch` omitted `ltr`/`set`/`pair`.
+  2. **Pale-green low-contrast clarification card:** `components/JobView.tsx` used `.response` without semantic alert styling, inheriting `background: #e6eddd` from `app/globals.css` while `<p>`/`<small>` inherited `color: var(--os-muted)` (`#A1A1AA` in dark mode) from `app/design-system.css`.
+  3. **Transcript retention:** `JobView.tsx` and `Cloud.tsx` cleared or omitted the editable `TranscriptField` when voice input needed clarification.
+- **Implemented Fixes:**
+  - Updated `lib/engine.ts` (`words`, `unitMatch`, `numeric` filler stripping) to parse all natural Hinglish/English phrases (`Engine oil 350 ka.`, `Engine oil change kiya 350 rupees.`, `Engine oil change three hundred fifty rupees.`, multi-item `₹1,000` repair updates).
+  - Updated `components/JobView.tsx` and `components/Cloud.tsx` to keep recognized voice transcripts editable in `TranscriptField` when clarification is needed.
+  - Added WCAG AA `.bb-alert-info`, `.bb-alert-success`, `.bb-alert-warning`, `.bb-alert-error`, `.work .notice`, and `.work .voicepanel` styles for both light and dark themes in `app/design-system.css`.
+  - Added 7 targeted regression tests in `tests/engine.test.ts`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **69/69** passed (10 files), `npm run test:db` **3/3** passed.
+
 ## Cross-Device Password Recovery & Gmail SMTP Delivery (29 November 2026)
 - **Confirmed Root Causes:**
   1. **Cross-device password recovery:** Supabase JS v2 defaults to PKCE, storing the `code_verifier` in the originating browser's `localStorage`. When the recovery link was opened on a mobile device or different browser, the `code_verifier` was absent, and `Recover()` did not support Supabase's cross-device `token_hash` + `verifyOtp({ token_hash, type: 'recovery' })` flow.
@@ -237,6 +330,37 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm run typecheck`: passed (`tsc --noEmit`).
   - `npm test`: **8 test files, 56/56 tests passed**.
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+
+## Autonomous QA, Security & Production Readiness Audit (29 November 2026)
+- **Bug Discovered & Fixed:** `amount()` in `lib/engine.ts` did not strip the Hindi/Hinglish word `"hai"`, causing correction phrases like `"Labour 300 nahi, 250 rupees hai."` to fail price parsing. Fixed by stripping `\bhai\b` in `amount()`.
+- **Added Audit Coverage:** Created `tests/audit_scenarios.test.ts` covering Groq/Hinglish Scenarios A–I and a 20-step realistic garage lifecycle in PostgreSQL (PGlite across all 9 migrations).
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed.
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **9 test files, 59/59 tests passed**.
+  - `npm run test:db`: **3/3 PostgreSQL integration suites passed**.
+  - `npm run build`: passed (`task-1109`: 13/13 static pages, 7 dynamic API routes; one transient OneDrive `.next` `EPERM` observed on `task-1133`).
+  - Playwright E2E in sandbox: blocked by `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3219` (Windows sandbox port-binding isolation).
+- **Full Evidence Report:** See `QA_REPORT.md`.
+
+## Hackathon Submission Compliance (Docker & Keyless Prototype) (29 November 2026)
+- **Docker Support:** Added `Dockerfile` (multi-stage `node:24-alpine`, `npm ci`, `npm run build`, `next start -H 0.0.0.0 -p 3000`), `docker-compose.yml` (`3000:3000`, no `env_file`), and `.dockerignore`.
+- **Keyless Prototype Mode:** Updated `app/[...path]/page.tsx` (`force-dynamic`, routes `/demo`, `/dashboard`, `/jobs`, `/customers`, `/insights`, `/settings`, `/price-list` to `Workspace` when Supabase keys are absent, while strictly routing to `Cloud` when Supabase is configured), added `Try prototype` CTA on `components/Landing.tsx` and `LoginForm` (`components/Account.tsx`), and labelled `Workspace.tsx` as `Prototype · No API keys required`.
+- **Judge Documentation & Tests:** Added `Run BillBol — No API Keys Required` to `README.md`, added `tests/keyless_startup.test.ts` (3 tests), and created `SUBMISSION_READINESS.md`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **62/62** passed (10 files), `npm run test:db` **3/3** passed. Live `docker compose up --build` is blocked in sandbox (Docker Desktop daemon not running / `npipe` unavailable) and must be run in Windows PowerShell.
+
+## Hinglish Extraction, Editable Transcript & Alert Contrast Fix (29 November 2026)
+- **Confirmed Root Causes:**
+  1. `"Amount unclear for Engine oil. Give a unit quantity and one price."`: `hear()` in `lib/engine.ts` did not strip common Hindi postpositions/fillers (`ka`, `ke`, `ki`, `mein`, `wala`, `lage`, `hua`, `for`, `of`, etc.) before calling `amount(numeric)`, and `words` lacked several English teens (`thirteen`–`nineteen`) and Hindi numbers (`gyarah`, `barah`, `pandrah`, `pichattar`), while `unitMatch` omitted `ltr`/`set`/`pair`.
+  2. **Pale-green low-contrast clarification card:** `components/JobView.tsx` used `.response` without semantic alert styling, inheriting `background: #e6eddd` from `app/globals.css` while `<p>`/`<small>` inherited `color: var(--os-muted)` (`#A1A1AA` in dark mode) from `app/design-system.css`.
+  3. **Transcript retention:** `JobView.tsx` and `Cloud.tsx` cleared or omitted the editable `TranscriptField` when voice input needed clarification.
+- **Implemented Fixes:**
+  - Updated `lib/engine.ts` (`words`, `unitMatch`, `numeric` filler stripping) to parse all natural Hinglish/English phrases (`Engine oil 350 ka.`, `Engine oil change kiya 350 rupees.`, `Engine oil change three hundred fifty rupees.`, multi-item `₹1,000` repair updates).
+  - Updated `components/JobView.tsx` and `components/Cloud.tsx` to keep recognized voice transcripts editable in `TranscriptField` when clarification is needed.
+  - Added WCAG AA `.bb-alert-info`, `.bb-alert-success`, `.bb-alert-warning`, `.bb-alert-error`, `.work .notice`, and `.work .voicepanel` styles for both light and dark themes in `app/design-system.css`.
+  - Added 7 targeted regression tests in `tests/engine.test.ts`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **69/69** passed (10 files), `npm run test:db` **3/3** passed.
 - **External Configuration Required:**
   - In **Supabase Dashboard → Authentication → URL Configuration**, add `http://localhost:3000/recover` (local) and `https://<production-domain>/recover` (production) to **Redirect URLs**.
   - In **Supabase Dashboard → Project Settings → Authentication → SMTP Settings**, configure custom SMTP (e.g. Resend SMTP) so `resetPasswordForEmail()` does not hit Supabase's default 2–4 emails/hour limit.
@@ -258,6 +382,37 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm test`: **8 test files, 54/54 tests passed** (`tests/auth_recovery.test.ts` expanded to 4 tests).
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
 
+## Autonomous QA, Security & Production Readiness Audit (29 November 2026)
+- **Bug Discovered & Fixed:** `amount()` in `lib/engine.ts` did not strip the Hindi/Hinglish word `"hai"`, causing correction phrases like `"Labour 300 nahi, 250 rupees hai."` to fail price parsing. Fixed by stripping `\bhai\b` in `amount()`.
+- **Added Audit Coverage:** Created `tests/audit_scenarios.test.ts` covering Groq/Hinglish Scenarios A–I and a 20-step realistic garage lifecycle in PostgreSQL (PGlite across all 9 migrations).
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed.
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **9 test files, 59/59 tests passed**.
+  - `npm run test:db`: **3/3 PostgreSQL integration suites passed**.
+  - `npm run build`: passed (`task-1109`: 13/13 static pages, 7 dynamic API routes; one transient OneDrive `.next` `EPERM` observed on `task-1133`).
+  - Playwright E2E in sandbox: blocked by `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3219` (Windows sandbox port-binding isolation).
+- **Full Evidence Report:** See `QA_REPORT.md`.
+
+## Hackathon Submission Compliance (Docker & Keyless Prototype) (29 November 2026)
+- **Docker Support:** Added `Dockerfile` (multi-stage `node:24-alpine`, `npm ci`, `npm run build`, `next start -H 0.0.0.0 -p 3000`), `docker-compose.yml` (`3000:3000`, no `env_file`), and `.dockerignore`.
+- **Keyless Prototype Mode:** Updated `app/[...path]/page.tsx` (`force-dynamic`, routes `/demo`, `/dashboard`, `/jobs`, `/customers`, `/insights`, `/settings`, `/price-list` to `Workspace` when Supabase keys are absent, while strictly routing to `Cloud` when Supabase is configured), added `Try prototype` CTA on `components/Landing.tsx` and `LoginForm` (`components/Account.tsx`), and labelled `Workspace.tsx` as `Prototype · No API keys required`.
+- **Judge Documentation & Tests:** Added `Run BillBol — No API Keys Required` to `README.md`, added `tests/keyless_startup.test.ts` (3 tests), and created `SUBMISSION_READINESS.md`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **62/62** passed (10 files), `npm run test:db` **3/3** passed. Live `docker compose up --build` is blocked in sandbox (Docker Desktop daemon not running / `npipe` unavailable) and must be run in Windows PowerShell.
+
+## Hinglish Extraction, Editable Transcript & Alert Contrast Fix (29 November 2026)
+- **Confirmed Root Causes:**
+  1. `"Amount unclear for Engine oil. Give a unit quantity and one price."`: `hear()` in `lib/engine.ts` did not strip common Hindi postpositions/fillers (`ka`, `ke`, `ki`, `mein`, `wala`, `lage`, `hua`, `for`, `of`, etc.) before calling `amount(numeric)`, and `words` lacked several English teens (`thirteen`–`nineteen`) and Hindi numbers (`gyarah`, `barah`, `pandrah`, `pichattar`), while `unitMatch` omitted `ltr`/`set`/`pair`.
+  2. **Pale-green low-contrast clarification card:** `components/JobView.tsx` used `.response` without semantic alert styling, inheriting `background: #e6eddd` from `app/globals.css` while `<p>`/`<small>` inherited `color: var(--os-muted)` (`#A1A1AA` in dark mode) from `app/design-system.css`.
+  3. **Transcript retention:** `JobView.tsx` and `Cloud.tsx` cleared or omitted the editable `TranscriptField` when voice input needed clarification.
+- **Implemented Fixes:**
+  - Updated `lib/engine.ts` (`words`, `unitMatch`, `numeric` filler stripping) to parse all natural Hinglish/English phrases (`Engine oil 350 ka.`, `Engine oil change kiya 350 rupees.`, `Engine oil change three hundred fifty rupees.`, multi-item `₹1,000` repair updates).
+  - Updated `components/JobView.tsx` and `components/Cloud.tsx` to keep recognized voice transcripts editable in `TranscriptField` when clarification is needed.
+  - Added WCAG AA `.bb-alert-info`, `.bb-alert-success`, `.bb-alert-warning`, `.bb-alert-error`, `.work .notice`, and `.work .voicepanel` styles for both light and dark themes in `app/design-system.css`.
+  - Added 7 targeted regression tests in `tests/engine.test.ts`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **69/69** passed (10 files), `npm run test:db` **3/3** passed.
+
 ## Cross-Device Password Recovery & Gmail SMTP Delivery (29 November 2026)
 - **Confirmed Root Causes:**
   1. **Cross-device password recovery:** Supabase JS v2 defaults to PKCE, storing the `code_verifier` in the originating browser's `localStorage`. When the recovery link was opened on a mobile device or different browser, the `code_verifier` was absent, and `Recover()` did not support Supabase's cross-device `token_hash` + `verifyOtp({ token_hash, type: 'recovery' })` flow.
@@ -272,6 +427,37 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm run typecheck`: passed (`tsc --noEmit`).
   - `npm test`: **8 test files, 56/56 tests passed**.
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+
+## Autonomous QA, Security & Production Readiness Audit (29 November 2026)
+- **Bug Discovered & Fixed:** `amount()` in `lib/engine.ts` did not strip the Hindi/Hinglish word `"hai"`, causing correction phrases like `"Labour 300 nahi, 250 rupees hai."` to fail price parsing. Fixed by stripping `\bhai\b` in `amount()`.
+- **Added Audit Coverage:** Created `tests/audit_scenarios.test.ts` covering Groq/Hinglish Scenarios A–I and a 20-step realistic garage lifecycle in PostgreSQL (PGlite across all 9 migrations).
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed.
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **9 test files, 59/59 tests passed**.
+  - `npm run test:db`: **3/3 PostgreSQL integration suites passed**.
+  - `npm run build`: passed (`task-1109`: 13/13 static pages, 7 dynamic API routes; one transient OneDrive `.next` `EPERM` observed on `task-1133`).
+  - Playwright E2E in sandbox: blocked by `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3219` (Windows sandbox port-binding isolation).
+- **Full Evidence Report:** See `QA_REPORT.md`.
+
+## Hackathon Submission Compliance (Docker & Keyless Prototype) (29 November 2026)
+- **Docker Support:** Added `Dockerfile` (multi-stage `node:24-alpine`, `npm ci`, `npm run build`, `next start -H 0.0.0.0 -p 3000`), `docker-compose.yml` (`3000:3000`, no `env_file`), and `.dockerignore`.
+- **Keyless Prototype Mode:** Updated `app/[...path]/page.tsx` (`force-dynamic`, routes `/demo`, `/dashboard`, `/jobs`, `/customers`, `/insights`, `/settings`, `/price-list` to `Workspace` when Supabase keys are absent, while strictly routing to `Cloud` when Supabase is configured), added `Try prototype` CTA on `components/Landing.tsx` and `LoginForm` (`components/Account.tsx`), and labelled `Workspace.tsx` as `Prototype · No API keys required`.
+- **Judge Documentation & Tests:** Added `Run BillBol — No API Keys Required` to `README.md`, added `tests/keyless_startup.test.ts` (3 tests), and created `SUBMISSION_READINESS.md`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **62/62** passed (10 files), `npm run test:db` **3/3** passed. Live `docker compose up --build` is blocked in sandbox (Docker Desktop daemon not running / `npipe` unavailable) and must be run in Windows PowerShell.
+
+## Hinglish Extraction, Editable Transcript & Alert Contrast Fix (29 November 2026)
+- **Confirmed Root Causes:**
+  1. `"Amount unclear for Engine oil. Give a unit quantity and one price."`: `hear()` in `lib/engine.ts` did not strip common Hindi postpositions/fillers (`ka`, `ke`, `ki`, `mein`, `wala`, `lage`, `hua`, `for`, `of`, etc.) before calling `amount(numeric)`, and `words` lacked several English teens (`thirteen`–`nineteen`) and Hindi numbers (`gyarah`, `barah`, `pandrah`, `pichattar`), while `unitMatch` omitted `ltr`/`set`/`pair`.
+  2. **Pale-green low-contrast clarification card:** `components/JobView.tsx` used `.response` without semantic alert styling, inheriting `background: #e6eddd` from `app/globals.css` while `<p>`/`<small>` inherited `color: var(--os-muted)` (`#A1A1AA` in dark mode) from `app/design-system.css`.
+  3. **Transcript retention:** `JobView.tsx` and `Cloud.tsx` cleared or omitted the editable `TranscriptField` when voice input needed clarification.
+- **Implemented Fixes:**
+  - Updated `lib/engine.ts` (`words`, `unitMatch`, `numeric` filler stripping) to parse all natural Hinglish/English phrases (`Engine oil 350 ka.`, `Engine oil change kiya 350 rupees.`, `Engine oil change three hundred fifty rupees.`, multi-item `₹1,000` repair updates).
+  - Updated `components/JobView.tsx` and `components/Cloud.tsx` to keep recognized voice transcripts editable in `TranscriptField` when clarification is needed.
+  - Added WCAG AA `.bb-alert-info`, `.bb-alert-success`, `.bb-alert-warning`, `.bb-alert-error`, `.work .notice`, and `.work .voicepanel` styles for both light and dark themes in `app/design-system.css`.
+  - Added 7 targeted regression tests in `tests/engine.test.ts`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **69/69** passed (10 files), `npm run test:db` **3/3** passed.
 
 All six local checks passed on 28 November 2026. Vitest passed 29 tests, all three PostgreSQL suites passed, and Edge passed all 10 browser tests in 31.6 seconds. ESLint, strict TypeScript and the Next.js production build exited successfully. The two current-schema PostgreSQL suites applied all seven migrations from scratch. The original database suite separately tested the baseline schema. The browser suite used controlled speech and customer API responses. The database suite verified customer decisions independently against PostgreSQL.
 
@@ -335,6 +521,37 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm test`: 7 test files passed, **50/50** unit/API/PGlite tests passed (including 4 new tests in `tests/polish_profile_stock.test.ts`).
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
 
+## Autonomous QA, Security & Production Readiness Audit (29 November 2026)
+- **Bug Discovered & Fixed:** `amount()` in `lib/engine.ts` did not strip the Hindi/Hinglish word `"hai"`, causing correction phrases like `"Labour 300 nahi, 250 rupees hai."` to fail price parsing. Fixed by stripping `\bhai\b` in `amount()`.
+- **Added Audit Coverage:** Created `tests/audit_scenarios.test.ts` covering Groq/Hinglish Scenarios A–I and a 20-step realistic garage lifecycle in PostgreSQL (PGlite across all 9 migrations).
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed.
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **9 test files, 59/59 tests passed**.
+  - `npm run test:db`: **3/3 PostgreSQL integration suites passed**.
+  - `npm run build`: passed (`task-1109`: 13/13 static pages, 7 dynamic API routes; one transient OneDrive `.next` `EPERM` observed on `task-1133`).
+  - Playwright E2E in sandbox: blocked by `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3219` (Windows sandbox port-binding isolation).
+- **Full Evidence Report:** See `QA_REPORT.md`.
+
+## Hackathon Submission Compliance (Docker & Keyless Prototype) (29 November 2026)
+- **Docker Support:** Added `Dockerfile` (multi-stage `node:24-alpine`, `npm ci`, `npm run build`, `next start -H 0.0.0.0 -p 3000`), `docker-compose.yml` (`3000:3000`, no `env_file`), and `.dockerignore`.
+- **Keyless Prototype Mode:** Updated `app/[...path]/page.tsx` (`force-dynamic`, routes `/demo`, `/dashboard`, `/jobs`, `/customers`, `/insights`, `/settings`, `/price-list` to `Workspace` when Supabase keys are absent, while strictly routing to `Cloud` when Supabase is configured), added `Try prototype` CTA on `components/Landing.tsx` and `LoginForm` (`components/Account.tsx`), and labelled `Workspace.tsx` as `Prototype · No API keys required`.
+- **Judge Documentation & Tests:** Added `Run BillBol — No API Keys Required` to `README.md`, added `tests/keyless_startup.test.ts` (3 tests), and created `SUBMISSION_READINESS.md`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **62/62** passed (10 files), `npm run test:db` **3/3** passed. Live `docker compose up --build` is blocked in sandbox (Docker Desktop daemon not running / `npipe` unavailable) and must be run in Windows PowerShell.
+
+## Hinglish Extraction, Editable Transcript & Alert Contrast Fix (29 November 2026)
+- **Confirmed Root Causes:**
+  1. `"Amount unclear for Engine oil. Give a unit quantity and one price."`: `hear()` in `lib/engine.ts` did not strip common Hindi postpositions/fillers (`ka`, `ke`, `ki`, `mein`, `wala`, `lage`, `hua`, `for`, `of`, etc.) before calling `amount(numeric)`, and `words` lacked several English teens (`thirteen`–`nineteen`) and Hindi numbers (`gyarah`, `barah`, `pandrah`, `pichattar`), while `unitMatch` omitted `ltr`/`set`/`pair`.
+  2. **Pale-green low-contrast clarification card:** `components/JobView.tsx` used `.response` without semantic alert styling, inheriting `background: #e6eddd` from `app/globals.css` while `<p>`/`<small>` inherited `color: var(--os-muted)` (`#A1A1AA` in dark mode) from `app/design-system.css`.
+  3. **Transcript retention:** `JobView.tsx` and `Cloud.tsx` cleared or omitted the editable `TranscriptField` when voice input needed clarification.
+- **Implemented Fixes:**
+  - Updated `lib/engine.ts` (`words`, `unitMatch`, `numeric` filler stripping) to parse all natural Hinglish/English phrases (`Engine oil 350 ka.`, `Engine oil change kiya 350 rupees.`, `Engine oil change three hundred fifty rupees.`, multi-item `₹1,000` repair updates).
+  - Updated `components/JobView.tsx` and `components/Cloud.tsx` to keep recognized voice transcripts editable in `TranscriptField` when clarification is needed.
+  - Added WCAG AA `.bb-alert-info`, `.bb-alert-success`, `.bb-alert-warning`, `.bb-alert-error`, `.work .notice`, and `.work .voicepanel` styles for both light and dark themes in `app/design-system.css`.
+  - Added 7 targeted regression tests in `tests/engine.test.ts`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **69/69** passed (10 files), `npm run test:db` **3/3** passed.
+
 ## Cross-Device Password Recovery & Gmail SMTP Delivery (29 November 2026)
 - **Confirmed Root Causes:**
   1. **Cross-device password recovery:** Supabase JS v2 defaults to PKCE, storing the `code_verifier` in the originating browser's `localStorage`. When the recovery link was opened on a mobile device or different browser, the `code_verifier` was absent, and `Recover()` did not support Supabase's cross-device `token_hash` + `verifyOtp({ token_hash, type: 'recovery' })` flow.
@@ -349,6 +566,37 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm run typecheck`: passed (`tsc --noEmit`).
   - `npm test`: **8 test files, 56/56 tests passed**.
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+
+## Autonomous QA, Security & Production Readiness Audit (29 November 2026)
+- **Bug Discovered & Fixed:** `amount()` in `lib/engine.ts` did not strip the Hindi/Hinglish word `"hai"`, causing correction phrases like `"Labour 300 nahi, 250 rupees hai."` to fail price parsing. Fixed by stripping `\bhai\b` in `amount()`.
+- **Added Audit Coverage:** Created `tests/audit_scenarios.test.ts` covering Groq/Hinglish Scenarios A–I and a 20-step realistic garage lifecycle in PostgreSQL (PGlite across all 9 migrations).
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed.
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **9 test files, 59/59 tests passed**.
+  - `npm run test:db`: **3/3 PostgreSQL integration suites passed**.
+  - `npm run build`: passed (`task-1109`: 13/13 static pages, 7 dynamic API routes; one transient OneDrive `.next` `EPERM` observed on `task-1133`).
+  - Playwright E2E in sandbox: blocked by `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3219` (Windows sandbox port-binding isolation).
+- **Full Evidence Report:** See `QA_REPORT.md`.
+
+## Hackathon Submission Compliance (Docker & Keyless Prototype) (29 November 2026)
+- **Docker Support:** Added `Dockerfile` (multi-stage `node:24-alpine`, `npm ci`, `npm run build`, `next start -H 0.0.0.0 -p 3000`), `docker-compose.yml` (`3000:3000`, no `env_file`), and `.dockerignore`.
+- **Keyless Prototype Mode:** Updated `app/[...path]/page.tsx` (`force-dynamic`, routes `/demo`, `/dashboard`, `/jobs`, `/customers`, `/insights`, `/settings`, `/price-list` to `Workspace` when Supabase keys are absent, while strictly routing to `Cloud` when Supabase is configured), added `Try prototype` CTA on `components/Landing.tsx` and `LoginForm` (`components/Account.tsx`), and labelled `Workspace.tsx` as `Prototype · No API keys required`.
+- **Judge Documentation & Tests:** Added `Run BillBol — No API Keys Required` to `README.md`, added `tests/keyless_startup.test.ts` (3 tests), and created `SUBMISSION_READINESS.md`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **62/62** passed (10 files), `npm run test:db` **3/3** passed. Live `docker compose up --build` is blocked in sandbox (Docker Desktop daemon not running / `npipe` unavailable) and must be run in Windows PowerShell.
+
+## Hinglish Extraction, Editable Transcript & Alert Contrast Fix (29 November 2026)
+- **Confirmed Root Causes:**
+  1. `"Amount unclear for Engine oil. Give a unit quantity and one price."`: `hear()` in `lib/engine.ts` did not strip common Hindi postpositions/fillers (`ka`, `ke`, `ki`, `mein`, `wala`, `lage`, `hua`, `for`, `of`, etc.) before calling `amount(numeric)`, and `words` lacked several English teens (`thirteen`–`nineteen`) and Hindi numbers (`gyarah`, `barah`, `pandrah`, `pichattar`), while `unitMatch` omitted `ltr`/`set`/`pair`.
+  2. **Pale-green low-contrast clarification card:** `components/JobView.tsx` used `.response` without semantic alert styling, inheriting `background: #e6eddd` from `app/globals.css` while `<p>`/`<small>` inherited `color: var(--os-muted)` (`#A1A1AA` in dark mode) from `app/design-system.css`.
+  3. **Transcript retention:** `JobView.tsx` and `Cloud.tsx` cleared or omitted the editable `TranscriptField` when voice input needed clarification.
+- **Implemented Fixes:**
+  - Updated `lib/engine.ts` (`words`, `unitMatch`, `numeric` filler stripping) to parse all natural Hinglish/English phrases (`Engine oil 350 ka.`, `Engine oil change kiya 350 rupees.`, `Engine oil change three hundred fifty rupees.`, multi-item `₹1,000` repair updates).
+  - Updated `components/JobView.tsx` and `components/Cloud.tsx` to keep recognized voice transcripts editable in `TranscriptField` when clarification is needed.
+  - Added WCAG AA `.bb-alert-info`, `.bb-alert-success`, `.bb-alert-warning`, `.bb-alert-error`, `.work .notice`, and `.work .voicepanel` styles for both light and dark themes in `app/design-system.css`.
+  - Added 7 targeted regression tests in `tests/engine.test.ts`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **69/69** passed (10 files), `npm run test:db` **3/3** passed.
 
 ### Customer Portal E2E Regression Fix (`tests/customer.spec.ts`)
 - **Confirmed Root Cause:** During the `components/CustomerAccess.tsx` contrast/layout update, the repair justification line was changed from `<p>Reason for work · {e.reason}</p>` to inline `· Reason: {e.reason}`, and the discount line was changed from `Discount · {money(i.discount_paise)}` to `Discount · −{money(i.discount_paise)}`, causing `tests/customer.spec.ts:19` (`getByText('Reason for work · Pads worn')`) to fail (and would have affected line 26 `Discount · ₹10`).
@@ -369,6 +617,37 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm test`: 8 test files passed, **52/52** unit/API/PGlite tests passed.
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
 
+## Autonomous QA, Security & Production Readiness Audit (29 November 2026)
+- **Bug Discovered & Fixed:** `amount()` in `lib/engine.ts` did not strip the Hindi/Hinglish word `"hai"`, causing correction phrases like `"Labour 300 nahi, 250 rupees hai."` to fail price parsing. Fixed by stripping `\bhai\b` in `amount()`.
+- **Added Audit Coverage:** Created `tests/audit_scenarios.test.ts` covering Groq/Hinglish Scenarios A–I and a 20-step realistic garage lifecycle in PostgreSQL (PGlite across all 9 migrations).
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed.
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **9 test files, 59/59 tests passed**.
+  - `npm run test:db`: **3/3 PostgreSQL integration suites passed**.
+  - `npm run build`: passed (`task-1109`: 13/13 static pages, 7 dynamic API routes; one transient OneDrive `.next` `EPERM` observed on `task-1133`).
+  - Playwright E2E in sandbox: blocked by `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3219` (Windows sandbox port-binding isolation).
+- **Full Evidence Report:** See `QA_REPORT.md`.
+
+## Hackathon Submission Compliance (Docker & Keyless Prototype) (29 November 2026)
+- **Docker Support:** Added `Dockerfile` (multi-stage `node:24-alpine`, `npm ci`, `npm run build`, `next start -H 0.0.0.0 -p 3000`), `docker-compose.yml` (`3000:3000`, no `env_file`), and `.dockerignore`.
+- **Keyless Prototype Mode:** Updated `app/[...path]/page.tsx` (`force-dynamic`, routes `/demo`, `/dashboard`, `/jobs`, `/customers`, `/insights`, `/settings`, `/price-list` to `Workspace` when Supabase keys are absent, while strictly routing to `Cloud` when Supabase is configured), added `Try prototype` CTA on `components/Landing.tsx` and `LoginForm` (`components/Account.tsx`), and labelled `Workspace.tsx` as `Prototype · No API keys required`.
+- **Judge Documentation & Tests:** Added `Run BillBol — No API Keys Required` to `README.md`, added `tests/keyless_startup.test.ts` (3 tests), and created `SUBMISSION_READINESS.md`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **62/62** passed (10 files), `npm run test:db` **3/3** passed. Live `docker compose up --build` is blocked in sandbox (Docker Desktop daemon not running / `npipe` unavailable) and must be run in Windows PowerShell.
+
+## Hinglish Extraction, Editable Transcript & Alert Contrast Fix (29 November 2026)
+- **Confirmed Root Causes:**
+  1. `"Amount unclear for Engine oil. Give a unit quantity and one price."`: `hear()` in `lib/engine.ts` did not strip common Hindi postpositions/fillers (`ka`, `ke`, `ki`, `mein`, `wala`, `lage`, `hua`, `for`, `of`, etc.) before calling `amount(numeric)`, and `words` lacked several English teens (`thirteen`–`nineteen`) and Hindi numbers (`gyarah`, `barah`, `pandrah`, `pichattar`), while `unitMatch` omitted `ltr`/`set`/`pair`.
+  2. **Pale-green low-contrast clarification card:** `components/JobView.tsx` used `.response` without semantic alert styling, inheriting `background: #e6eddd` from `app/globals.css` while `<p>`/`<small>` inherited `color: var(--os-muted)` (`#A1A1AA` in dark mode) from `app/design-system.css`.
+  3. **Transcript retention:** `JobView.tsx` and `Cloud.tsx` cleared or omitted the editable `TranscriptField` when voice input needed clarification.
+- **Implemented Fixes:**
+  - Updated `lib/engine.ts` (`words`, `unitMatch`, `numeric` filler stripping) to parse all natural Hinglish/English phrases (`Engine oil 350 ka.`, `Engine oil change kiya 350 rupees.`, `Engine oil change three hundred fifty rupees.`, multi-item `₹1,000` repair updates).
+  - Updated `components/JobView.tsx` and `components/Cloud.tsx` to keep recognized voice transcripts editable in `TranscriptField` when clarification is needed.
+  - Added WCAG AA `.bb-alert-info`, `.bb-alert-success`, `.bb-alert-warning`, `.bb-alert-error`, `.work .notice`, and `.work .voicepanel` styles for both light and dark themes in `app/design-system.css`.
+  - Added 7 targeted regression tests in `tests/engine.test.ts`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **69/69** passed (10 files), `npm run test:db` **3/3** passed.
+
 ## Cross-Device Password Recovery & Gmail SMTP Delivery (29 November 2026)
 - **Confirmed Root Causes:**
   1. **Cross-device password recovery:** Supabase JS v2 defaults to PKCE, storing the `code_verifier` in the originating browser's `localStorage`. When the recovery link was opened on a mobile device or different browser, the `code_verifier` was absent, and `Recover()` did not support Supabase's cross-device `token_hash` + `verifyOtp({ token_hash, type: 'recovery' })` flow.
@@ -383,6 +662,37 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm run typecheck`: passed (`tsc --noEmit`).
   - `npm test`: **8 test files, 56/56 tests passed**.
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+
+## Autonomous QA, Security & Production Readiness Audit (29 November 2026)
+- **Bug Discovered & Fixed:** `amount()` in `lib/engine.ts` did not strip the Hindi/Hinglish word `"hai"`, causing correction phrases like `"Labour 300 nahi, 250 rupees hai."` to fail price parsing. Fixed by stripping `\bhai\b` in `amount()`.
+- **Added Audit Coverage:** Created `tests/audit_scenarios.test.ts` covering Groq/Hinglish Scenarios A–I and a 20-step realistic garage lifecycle in PostgreSQL (PGlite across all 9 migrations).
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed.
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **9 test files, 59/59 tests passed**.
+  - `npm run test:db`: **3/3 PostgreSQL integration suites passed**.
+  - `npm run build`: passed (`task-1109`: 13/13 static pages, 7 dynamic API routes; one transient OneDrive `.next` `EPERM` observed on `task-1133`).
+  - Playwright E2E in sandbox: blocked by `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3219` (Windows sandbox port-binding isolation).
+- **Full Evidence Report:** See `QA_REPORT.md`.
+
+## Hackathon Submission Compliance (Docker & Keyless Prototype) (29 November 2026)
+- **Docker Support:** Added `Dockerfile` (multi-stage `node:24-alpine`, `npm ci`, `npm run build`, `next start -H 0.0.0.0 -p 3000`), `docker-compose.yml` (`3000:3000`, no `env_file`), and `.dockerignore`.
+- **Keyless Prototype Mode:** Updated `app/[...path]/page.tsx` (`force-dynamic`, routes `/demo`, `/dashboard`, `/jobs`, `/customers`, `/insights`, `/settings`, `/price-list` to `Workspace` when Supabase keys are absent, while strictly routing to `Cloud` when Supabase is configured), added `Try prototype` CTA on `components/Landing.tsx` and `LoginForm` (`components/Account.tsx`), and labelled `Workspace.tsx` as `Prototype · No API keys required`.
+- **Judge Documentation & Tests:** Added `Run BillBol — No API Keys Required` to `README.md`, added `tests/keyless_startup.test.ts` (3 tests), and created `SUBMISSION_READINESS.md`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **62/62** passed (10 files), `npm run test:db` **3/3** passed. Live `docker compose up --build` is blocked in sandbox (Docker Desktop daemon not running / `npipe` unavailable) and must be run in Windows PowerShell.
+
+## Hinglish Extraction, Editable Transcript & Alert Contrast Fix (29 November 2026)
+- **Confirmed Root Causes:**
+  1. `"Amount unclear for Engine oil. Give a unit quantity and one price."`: `hear()` in `lib/engine.ts` did not strip common Hindi postpositions/fillers (`ka`, `ke`, `ki`, `mein`, `wala`, `lage`, `hua`, `for`, `of`, etc.) before calling `amount(numeric)`, and `words` lacked several English teens (`thirteen`–`nineteen`) and Hindi numbers (`gyarah`, `barah`, `pandrah`, `pichattar`), while `unitMatch` omitted `ltr`/`set`/`pair`.
+  2. **Pale-green low-contrast clarification card:** `components/JobView.tsx` used `.response` without semantic alert styling, inheriting `background: #e6eddd` from `app/globals.css` while `<p>`/`<small>` inherited `color: var(--os-muted)` (`#A1A1AA` in dark mode) from `app/design-system.css`.
+  3. **Transcript retention:** `JobView.tsx` and `Cloud.tsx` cleared or omitted the editable `TranscriptField` when voice input needed clarification.
+- **Implemented Fixes:**
+  - Updated `lib/engine.ts` (`words`, `unitMatch`, `numeric` filler stripping) to parse all natural Hinglish/English phrases (`Engine oil 350 ka.`, `Engine oil change kiya 350 rupees.`, `Engine oil change three hundred fifty rupees.`, multi-item `₹1,000` repair updates).
+  - Updated `components/JobView.tsx` and `components/Cloud.tsx` to keep recognized voice transcripts editable in `TranscriptField` when clarification is needed.
+  - Added WCAG AA `.bb-alert-info`, `.bb-alert-success`, `.bb-alert-warning`, `.bb-alert-error`, `.work .notice`, and `.work .voicepanel` styles for both light and dark themes in `app/design-system.css`.
+  - Added 7 targeted regression tests in `tests/engine.test.ts`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **69/69** passed (10 files), `npm run test:db` **3/3** passed.
 - **External Configuration Required:**
   - In **Supabase Dashboard → Authentication → URL Configuration**, add `http://localhost:3000/recover` (local) and `https://<production-domain>/recover` (production) to **Redirect URLs**.
   - In **Supabase Dashboard → Project Settings → Authentication → SMTP Settings**, configure custom SMTP (e.g. Resend SMTP) so `resetPasswordForEmail()` does not hit Supabase's default 2–4 emails/hour limit.
@@ -404,6 +714,37 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm test`: **8 test files, 54/54 tests passed** (`tests/auth_recovery.test.ts` expanded to 4 tests).
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
 
+## Autonomous QA, Security & Production Readiness Audit (29 November 2026)
+- **Bug Discovered & Fixed:** `amount()` in `lib/engine.ts` did not strip the Hindi/Hinglish word `"hai"`, causing correction phrases like `"Labour 300 nahi, 250 rupees hai."` to fail price parsing. Fixed by stripping `\bhai\b` in `amount()`.
+- **Added Audit Coverage:** Created `tests/audit_scenarios.test.ts` covering Groq/Hinglish Scenarios A–I and a 20-step realistic garage lifecycle in PostgreSQL (PGlite across all 9 migrations).
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed.
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **9 test files, 59/59 tests passed**.
+  - `npm run test:db`: **3/3 PostgreSQL integration suites passed**.
+  - `npm run build`: passed (`task-1109`: 13/13 static pages, 7 dynamic API routes; one transient OneDrive `.next` `EPERM` observed on `task-1133`).
+  - Playwright E2E in sandbox: blocked by `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3219` (Windows sandbox port-binding isolation).
+- **Full Evidence Report:** See `QA_REPORT.md`.
+
+## Hackathon Submission Compliance (Docker & Keyless Prototype) (29 November 2026)
+- **Docker Support:** Added `Dockerfile` (multi-stage `node:24-alpine`, `npm ci`, `npm run build`, `next start -H 0.0.0.0 -p 3000`), `docker-compose.yml` (`3000:3000`, no `env_file`), and `.dockerignore`.
+- **Keyless Prototype Mode:** Updated `app/[...path]/page.tsx` (`force-dynamic`, routes `/demo`, `/dashboard`, `/jobs`, `/customers`, `/insights`, `/settings`, `/price-list` to `Workspace` when Supabase keys are absent, while strictly routing to `Cloud` when Supabase is configured), added `Try prototype` CTA on `components/Landing.tsx` and `LoginForm` (`components/Account.tsx`), and labelled `Workspace.tsx` as `Prototype · No API keys required`.
+- **Judge Documentation & Tests:** Added `Run BillBol — No API Keys Required` to `README.md`, added `tests/keyless_startup.test.ts` (3 tests), and created `SUBMISSION_READINESS.md`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **62/62** passed (10 files), `npm run test:db` **3/3** passed. Live `docker compose up --build` is blocked in sandbox (Docker Desktop daemon not running / `npipe` unavailable) and must be run in Windows PowerShell.
+
+## Hinglish Extraction, Editable Transcript & Alert Contrast Fix (29 November 2026)
+- **Confirmed Root Causes:**
+  1. `"Amount unclear for Engine oil. Give a unit quantity and one price."`: `hear()` in `lib/engine.ts` did not strip common Hindi postpositions/fillers (`ka`, `ke`, `ki`, `mein`, `wala`, `lage`, `hua`, `for`, `of`, etc.) before calling `amount(numeric)`, and `words` lacked several English teens (`thirteen`–`nineteen`) and Hindi numbers (`gyarah`, `barah`, `pandrah`, `pichattar`), while `unitMatch` omitted `ltr`/`set`/`pair`.
+  2. **Pale-green low-contrast clarification card:** `components/JobView.tsx` used `.response` without semantic alert styling, inheriting `background: #e6eddd` from `app/globals.css` while `<p>`/`<small>` inherited `color: var(--os-muted)` (`#A1A1AA` in dark mode) from `app/design-system.css`.
+  3. **Transcript retention:** `JobView.tsx` and `Cloud.tsx` cleared or omitted the editable `TranscriptField` when voice input needed clarification.
+- **Implemented Fixes:**
+  - Updated `lib/engine.ts` (`words`, `unitMatch`, `numeric` filler stripping) to parse all natural Hinglish/English phrases (`Engine oil 350 ka.`, `Engine oil change kiya 350 rupees.`, `Engine oil change three hundred fifty rupees.`, multi-item `₹1,000` repair updates).
+  - Updated `components/JobView.tsx` and `components/Cloud.tsx` to keep recognized voice transcripts editable in `TranscriptField` when clarification is needed.
+  - Added WCAG AA `.bb-alert-info`, `.bb-alert-success`, `.bb-alert-warning`, `.bb-alert-error`, `.work .notice`, and `.work .voicepanel` styles for both light and dark themes in `app/design-system.css`.
+  - Added 7 targeted regression tests in `tests/engine.test.ts`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **69/69** passed (10 files), `npm run test:db` **3/3** passed.
+
 ## Cross-Device Password Recovery & Gmail SMTP Delivery (29 November 2026)
 - **Confirmed Root Causes:**
   1. **Cross-device password recovery:** Supabase JS v2 defaults to PKCE, storing the `code_verifier` in the originating browser's `localStorage`. When the recovery link was opened on a mobile device or different browser, the `code_verifier` was absent, and `Recover()` did not support Supabase's cross-device `token_hash` + `verifyOtp({ token_hash, type: 'recovery' })` flow.
@@ -418,3 +759,34 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm run typecheck`: passed (`tsc --noEmit`).
   - `npm test`: **8 test files, 56/56 tests passed**.
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+
+## Autonomous QA, Security & Production Readiness Audit (29 November 2026)
+- **Bug Discovered & Fixed:** `amount()` in `lib/engine.ts` did not strip the Hindi/Hinglish word `"hai"`, causing correction phrases like `"Labour 300 nahi, 250 rupees hai."` to fail price parsing. Fixed by stripping `\bhai\b` in `amount()`.
+- **Added Audit Coverage:** Created `tests/audit_scenarios.test.ts` covering Groq/Hinglish Scenarios A–I and a 20-step realistic garage lifecycle in PostgreSQL (PGlite across all 9 migrations).
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed.
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **9 test files, 59/59 tests passed**.
+  - `npm run test:db`: **3/3 PostgreSQL integration suites passed**.
+  - `npm run build`: passed (`task-1109`: 13/13 static pages, 7 dynamic API routes; one transient OneDrive `.next` `EPERM` observed on `task-1133`).
+  - Playwright E2E in sandbox: blocked by `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3219` (Windows sandbox port-binding isolation).
+- **Full Evidence Report:** See `QA_REPORT.md`.
+
+## Hackathon Submission Compliance (Docker & Keyless Prototype) (29 November 2026)
+- **Docker Support:** Added `Dockerfile` (multi-stage `node:24-alpine`, `npm ci`, `npm run build`, `next start -H 0.0.0.0 -p 3000`), `docker-compose.yml` (`3000:3000`, no `env_file`), and `.dockerignore`.
+- **Keyless Prototype Mode:** Updated `app/[...path]/page.tsx` (`force-dynamic`, routes `/demo`, `/dashboard`, `/jobs`, `/customers`, `/insights`, `/settings`, `/price-list` to `Workspace` when Supabase keys are absent, while strictly routing to `Cloud` when Supabase is configured), added `Try prototype` CTA on `components/Landing.tsx` and `LoginForm` (`components/Account.tsx`), and labelled `Workspace.tsx` as `Prototype · No API keys required`.
+- **Judge Documentation & Tests:** Added `Run BillBol — No API Keys Required` to `README.md`, added `tests/keyless_startup.test.ts` (3 tests), and created `SUBMISSION_READINESS.md`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **62/62** passed (10 files), `npm run test:db` **3/3** passed. Live `docker compose up --build` is blocked in sandbox (Docker Desktop daemon not running / `npipe` unavailable) and must be run in Windows PowerShell.
+
+## Hinglish Extraction, Editable Transcript & Alert Contrast Fix (29 November 2026)
+- **Confirmed Root Causes:**
+  1. `"Amount unclear for Engine oil. Give a unit quantity and one price."`: `hear()` in `lib/engine.ts` did not strip common Hindi postpositions/fillers (`ka`, `ke`, `ki`, `mein`, `wala`, `lage`, `hua`, `for`, `of`, etc.) before calling `amount(numeric)`, and `words` lacked several English teens (`thirteen`–`nineteen`) and Hindi numbers (`gyarah`, `barah`, `pandrah`, `pichattar`), while `unitMatch` omitted `ltr`/`set`/`pair`.
+  2. **Pale-green low-contrast clarification card:** `components/JobView.tsx` used `.response` without semantic alert styling, inheriting `background: #e6eddd` from `app/globals.css` while `<p>`/`<small>` inherited `color: var(--os-muted)` (`#A1A1AA` in dark mode) from `app/design-system.css`.
+  3. **Transcript retention:** `JobView.tsx` and `Cloud.tsx` cleared or omitted the editable `TranscriptField` when voice input needed clarification.
+- **Implemented Fixes:**
+  - Updated `lib/engine.ts` (`words`, `unitMatch`, `numeric` filler stripping) to parse all natural Hinglish/English phrases (`Engine oil 350 ka.`, `Engine oil change kiya 350 rupees.`, `Engine oil change three hundred fifty rupees.`, multi-item `₹1,000` repair updates).
+  - Updated `components/JobView.tsx` and `components/Cloud.tsx` to keep recognized voice transcripts editable in `TranscriptField` when clarification is needed.
+  - Added WCAG AA `.bb-alert-info`, `.bb-alert-success`, `.bb-alert-warning`, `.bb-alert-error`, `.work .notice`, and `.work .voicepanel` styles for both light and dark themes in `app/design-system.css`.
+  - Added 7 targeted regression tests in `tests/engine.test.ts`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` **69/69** passed (10 files), `npm run test:db` **3/3** passed.
