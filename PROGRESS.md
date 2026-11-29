@@ -189,6 +189,21 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm test`: 7 test files passed, **50/50** unit/API/PGlite tests passed (including 4 new tests in `tests/polish_profile_stock.test.ts`).
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
 
+## Cross-Device Password Recovery & Gmail SMTP Delivery (29 November 2026)
+- **Confirmed Root Causes:**
+  1. **Cross-device password recovery:** Supabase JS v2 defaults to PKCE, storing the `code_verifier` in the originating browser's `localStorage`. When the recovery link was opened on a mobile device or different browser, the `code_verifier` was absent, and `Recover()` did not support Supabase's cross-device `token_hash` + `verifyOtp({ token_hash, type: 'recovery' })` flow.
+  2. **Resend domain restriction:** Resend's testing sender (`onboarding@resend.dev`) returns HTTP 403 when emailing external mechanic Gmail addresses without a verified custom domain.
+- **Implemented Fixes:**
+  - Updated `lib/account.ts` (`verifyRecoveryTokenHash`) and `components/Account.tsx` (`Recover`) to support cross-device `token_hash` + `type=recovery` with an explicit user confirmation step (`confirm_token`, preventing email scanners from consuming single-use tokens on GET), URL parameter cleanup, strict recovery-session verification (`billbol.recovery-verified`), New + Confirm password fields with visibility toggle, `auth.updateUser()`, and post-reset `cloudLogout()` + redirect to `/login?reset=success`.
+  - Installed `nodemailer` + `@types/nodemailer` and updated `lib/invite-email.ts` (`resolveEmailProvider`, `sendViaGmail`, `sendViaResend`, `sendInvitationEmail`) and `app/api/team/invite/route.ts` (`export const runtime = 'nodejs'`) to support `EMAIL_PROVIDER=gmail` (`smtp.gmail.com:465` SSL with Gmail App Password) alongside `resend` and `none` manual fallback.
+  - Updated `.env.example`, `scripts/check_config.mjs`, `README.md`, `tests/auth_recovery.test.ts`, and `tests/auth-lifecycle.spec.ts`.
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed (`BILLBOL_PUBLIC_ORIGIN` valid, Supabase & Groq keys present, 9 migrations ready).
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **8 test files, 56/56 tests passed**.
+  - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+
 ### Customer Portal E2E Regression Fix (`tests/customer.spec.ts`)
 - **Confirmed Root Cause:** During the `components/CustomerAccess.tsx` contrast/layout update, the repair justification line was changed from `<p>Reason for work · {e.reason}</p>` to inline `· Reason: {e.reason}`, and the discount line was changed from `Discount · {money(i.discount_paise)}` to `Discount · −{money(i.discount_paise)}`, causing `tests/customer.spec.ts:19` (`getByText('Reason for work · Pads worn')`) to fail (and would have affected line 26 `Discount · ₹10`).
 - **Fix:** Restored `<p>Reason for work · {e.reason}</p>` as a dedicated paragraph and `Discount · {money(i.discount_paise)}` in `components/CustomerAccess.tsx`.
@@ -206,6 +221,21 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm run lint`: passed (0 errors).
   - `npm run typecheck`: passed (`tsc --noEmit`).
   - `npm test`: 8 test files passed, **52/52** unit/API/PGlite tests passed.
+  - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+
+## Cross-Device Password Recovery & Gmail SMTP Delivery (29 November 2026)
+- **Confirmed Root Causes:**
+  1. **Cross-device password recovery:** Supabase JS v2 defaults to PKCE, storing the `code_verifier` in the originating browser's `localStorage`. When the recovery link was opened on a mobile device or different browser, the `code_verifier` was absent, and `Recover()` did not support Supabase's cross-device `token_hash` + `verifyOtp({ token_hash, type: 'recovery' })` flow.
+  2. **Resend domain restriction:** Resend's testing sender (`onboarding@resend.dev`) returns HTTP 403 when emailing external mechanic Gmail addresses without a verified custom domain.
+- **Implemented Fixes:**
+  - Updated `lib/account.ts` (`verifyRecoveryTokenHash`) and `components/Account.tsx` (`Recover`) to support cross-device `token_hash` + `type=recovery` with an explicit user confirmation step (`confirm_token`, preventing email scanners from consuming single-use tokens on GET), URL parameter cleanup, strict recovery-session verification (`billbol.recovery-verified`), New + Confirm password fields with visibility toggle, `auth.updateUser()`, and post-reset `cloudLogout()` + redirect to `/login?reset=success`.
+  - Installed `nodemailer` + `@types/nodemailer` and updated `lib/invite-email.ts` (`resolveEmailProvider`, `sendViaGmail`, `sendViaResend`, `sendInvitationEmail`) and `app/api/team/invite/route.ts` (`export const runtime = 'nodejs'`) to support `EMAIL_PROVIDER=gmail` (`smtp.gmail.com:465` SSL with Gmail App Password) alongside `resend` and `none` manual fallback.
+  - Updated `.env.example`, `scripts/check_config.mjs`, `README.md`, `tests/auth_recovery.test.ts`, and `tests/auth-lifecycle.spec.ts`.
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed (`BILLBOL_PUBLIC_ORIGIN` valid, Supabase & Groq keys present, 9 migrations ready).
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **8 test files, 56/56 tests passed**.
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
 - **External Configuration Required:**
   - In **Supabase Dashboard → Authentication → URL Configuration**, add `http://localhost:3000/recover` (local) and `https://<production-domain>/recover` (production) to **Redirect URLs**.
@@ -226,6 +256,21 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm run lint`: passed (0 errors).
   - `npm run typecheck`: passed (`tsc --noEmit`).
   - `npm test`: **8 test files, 54/54 tests passed** (`tests/auth_recovery.test.ts` expanded to 4 tests).
+  - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+
+## Cross-Device Password Recovery & Gmail SMTP Delivery (29 November 2026)
+- **Confirmed Root Causes:**
+  1. **Cross-device password recovery:** Supabase JS v2 defaults to PKCE, storing the `code_verifier` in the originating browser's `localStorage`. When the recovery link was opened on a mobile device or different browser, the `code_verifier` was absent, and `Recover()` did not support Supabase's cross-device `token_hash` + `verifyOtp({ token_hash, type: 'recovery' })` flow.
+  2. **Resend domain restriction:** Resend's testing sender (`onboarding@resend.dev`) returns HTTP 403 when emailing external mechanic Gmail addresses without a verified custom domain.
+- **Implemented Fixes:**
+  - Updated `lib/account.ts` (`verifyRecoveryTokenHash`) and `components/Account.tsx` (`Recover`) to support cross-device `token_hash` + `type=recovery` with an explicit user confirmation step (`confirm_token`, preventing email scanners from consuming single-use tokens on GET), URL parameter cleanup, strict recovery-session verification (`billbol.recovery-verified`), New + Confirm password fields with visibility toggle, `auth.updateUser()`, and post-reset `cloudLogout()` + redirect to `/login?reset=success`.
+  - Installed `nodemailer` + `@types/nodemailer` and updated `lib/invite-email.ts` (`resolveEmailProvider`, `sendViaGmail`, `sendViaResend`, `sendInvitationEmail`) and `app/api/team/invite/route.ts` (`export const runtime = 'nodejs'`) to support `EMAIL_PROVIDER=gmail` (`smtp.gmail.com:465` SSL with Gmail App Password) alongside `resend` and `none` manual fallback.
+  - Updated `.env.example`, `scripts/check_config.mjs`, `README.md`, `tests/auth_recovery.test.ts`, and `tests/auth-lifecycle.spec.ts`.
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed (`BILLBOL_PUBLIC_ORIGIN` valid, Supabase & Groq keys present, 9 migrations ready).
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **8 test files, 56/56 tests passed**.
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
 
 All six local checks passed on 28 November 2026. Vitest passed 29 tests, all three PostgreSQL suites passed, and Edge passed all 10 browser tests in 31.6 seconds. ESLint, strict TypeScript and the Next.js production build exited successfully. The two current-schema PostgreSQL suites applied all seven migrations from scratch. The original database suite separately tested the baseline schema. The browser suite used controlled speech and customer API responses. The database suite verified customer decisions independently against PostgreSQL.
@@ -290,6 +335,21 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm test`: 7 test files passed, **50/50** unit/API/PGlite tests passed (including 4 new tests in `tests/polish_profile_stock.test.ts`).
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
 
+## Cross-Device Password Recovery & Gmail SMTP Delivery (29 November 2026)
+- **Confirmed Root Causes:**
+  1. **Cross-device password recovery:** Supabase JS v2 defaults to PKCE, storing the `code_verifier` in the originating browser's `localStorage`. When the recovery link was opened on a mobile device or different browser, the `code_verifier` was absent, and `Recover()` did not support Supabase's cross-device `token_hash` + `verifyOtp({ token_hash, type: 'recovery' })` flow.
+  2. **Resend domain restriction:** Resend's testing sender (`onboarding@resend.dev`) returns HTTP 403 when emailing external mechanic Gmail addresses without a verified custom domain.
+- **Implemented Fixes:**
+  - Updated `lib/account.ts` (`verifyRecoveryTokenHash`) and `components/Account.tsx` (`Recover`) to support cross-device `token_hash` + `type=recovery` with an explicit user confirmation step (`confirm_token`, preventing email scanners from consuming single-use tokens on GET), URL parameter cleanup, strict recovery-session verification (`billbol.recovery-verified`), New + Confirm password fields with visibility toggle, `auth.updateUser()`, and post-reset `cloudLogout()` + redirect to `/login?reset=success`.
+  - Installed `nodemailer` + `@types/nodemailer` and updated `lib/invite-email.ts` (`resolveEmailProvider`, `sendViaGmail`, `sendViaResend`, `sendInvitationEmail`) and `app/api/team/invite/route.ts` (`export const runtime = 'nodejs'`) to support `EMAIL_PROVIDER=gmail` (`smtp.gmail.com:465` SSL with Gmail App Password) alongside `resend` and `none` manual fallback.
+  - Updated `.env.example`, `scripts/check_config.mjs`, `README.md`, `tests/auth_recovery.test.ts`, and `tests/auth-lifecycle.spec.ts`.
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed (`BILLBOL_PUBLIC_ORIGIN` valid, Supabase & Groq keys present, 9 migrations ready).
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **8 test files, 56/56 tests passed**.
+  - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+
 ### Customer Portal E2E Regression Fix (`tests/customer.spec.ts`)
 - **Confirmed Root Cause:** During the `components/CustomerAccess.tsx` contrast/layout update, the repair justification line was changed from `<p>Reason for work · {e.reason}</p>` to inline `· Reason: {e.reason}`, and the discount line was changed from `Discount · {money(i.discount_paise)}` to `Discount · −{money(i.discount_paise)}`, causing `tests/customer.spec.ts:19` (`getByText('Reason for work · Pads worn')`) to fail (and would have affected line 26 `Discount · ₹10`).
 - **Fix:** Restored `<p>Reason for work · {e.reason}</p>` as a dedicated paragraph and `Discount · {money(i.discount_paise)}` in `components/CustomerAccess.tsx`.
@@ -307,6 +367,21 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm run lint`: passed (0 errors).
   - `npm run typecheck`: passed (`tsc --noEmit`).
   - `npm test`: 8 test files passed, **52/52** unit/API/PGlite tests passed.
+  - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+
+## Cross-Device Password Recovery & Gmail SMTP Delivery (29 November 2026)
+- **Confirmed Root Causes:**
+  1. **Cross-device password recovery:** Supabase JS v2 defaults to PKCE, storing the `code_verifier` in the originating browser's `localStorage`. When the recovery link was opened on a mobile device or different browser, the `code_verifier` was absent, and `Recover()` did not support Supabase's cross-device `token_hash` + `verifyOtp({ token_hash, type: 'recovery' })` flow.
+  2. **Resend domain restriction:** Resend's testing sender (`onboarding@resend.dev`) returns HTTP 403 when emailing external mechanic Gmail addresses without a verified custom domain.
+- **Implemented Fixes:**
+  - Updated `lib/account.ts` (`verifyRecoveryTokenHash`) and `components/Account.tsx` (`Recover`) to support cross-device `token_hash` + `type=recovery` with an explicit user confirmation step (`confirm_token`, preventing email scanners from consuming single-use tokens on GET), URL parameter cleanup, strict recovery-session verification (`billbol.recovery-verified`), New + Confirm password fields with visibility toggle, `auth.updateUser()`, and post-reset `cloudLogout()` + redirect to `/login?reset=success`.
+  - Installed `nodemailer` + `@types/nodemailer` and updated `lib/invite-email.ts` (`resolveEmailProvider`, `sendViaGmail`, `sendViaResend`, `sendInvitationEmail`) and `app/api/team/invite/route.ts` (`export const runtime = 'nodejs'`) to support `EMAIL_PROVIDER=gmail` (`smtp.gmail.com:465` SSL with Gmail App Password) alongside `resend` and `none` manual fallback.
+  - Updated `.env.example`, `scripts/check_config.mjs`, `README.md`, `tests/auth_recovery.test.ts`, and `tests/auth-lifecycle.spec.ts`.
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed (`BILLBOL_PUBLIC_ORIGIN` valid, Supabase & Groq keys present, 9 migrations ready).
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **8 test files, 56/56 tests passed**.
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
 - **External Configuration Required:**
   - In **Supabase Dashboard → Authentication → URL Configuration**, add `http://localhost:3000/recover` (local) and `https://<production-domain>/recover` (production) to **Redirect URLs**.
@@ -327,4 +402,19 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
   - `npm run lint`: passed (0 errors).
   - `npm run typecheck`: passed (`tsc --noEmit`).
   - `npm test`: **8 test files, 54/54 tests passed** (`tests/auth_recovery.test.ts` expanded to 4 tests).
+  - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+
+## Cross-Device Password Recovery & Gmail SMTP Delivery (29 November 2026)
+- **Confirmed Root Causes:**
+  1. **Cross-device password recovery:** Supabase JS v2 defaults to PKCE, storing the `code_verifier` in the originating browser's `localStorage`. When the recovery link was opened on a mobile device or different browser, the `code_verifier` was absent, and `Recover()` did not support Supabase's cross-device `token_hash` + `verifyOtp({ token_hash, type: 'recovery' })` flow.
+  2. **Resend domain restriction:** Resend's testing sender (`onboarding@resend.dev`) returns HTTP 403 when emailing external mechanic Gmail addresses without a verified custom domain.
+- **Implemented Fixes:**
+  - Updated `lib/account.ts` (`verifyRecoveryTokenHash`) and `components/Account.tsx` (`Recover`) to support cross-device `token_hash` + `type=recovery` with an explicit user confirmation step (`confirm_token`, preventing email scanners from consuming single-use tokens on GET), URL parameter cleanup, strict recovery-session verification (`billbol.recovery-verified`), New + Confirm password fields with visibility toggle, `auth.updateUser()`, and post-reset `cloudLogout()` + redirect to `/login?reset=success`.
+  - Installed `nodemailer` + `@types/nodemailer` and updated `lib/invite-email.ts` (`resolveEmailProvider`, `sendViaGmail`, `sendViaResend`, `sendInvitationEmail`) and `app/api/team/invite/route.ts` (`export const runtime = 'nodejs'`) to support `EMAIL_PROVIDER=gmail` (`smtp.gmail.com:465` SSL with Gmail App Password) alongside `resend` and `none` manual fallback.
+  - Updated `.env.example`, `scripts/check_config.mjs`, `README.md`, `tests/auth_recovery.test.ts`, and `tests/auth-lifecycle.spec.ts`.
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: passed (`BILLBOL_PUBLIC_ORIGIN` valid, Supabase & Groq keys present, 9 migrations ready).
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **8 test files, 56/56 tests passed**.
   - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.

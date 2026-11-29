@@ -33,7 +33,7 @@ export type InviteSendResponse = {
   inviteLink: string;
   code: string;
   delivered: boolean;
-  emailProvider: 'resend' | 'none';
+  emailProvider: 'gmail' | 'resend' | 'none';
   emailReason?: string;
 };
 
@@ -142,6 +142,25 @@ export async function resetEmail(email: string) {
   if (error) {
     throw Error(classifyRecoveryError(error));
   }
+}
+
+export async function verifyRecoveryTokenHash(tokenHash: string) {
+  const clean = tokenHash.trim();
+  if (!clean || clean.length < 16) {
+    throw Error('This password recovery link is malformed. Request a new reset link.');
+  }
+  const { data, error } = await cloudClient().auth.verifyOtp({
+    token_hash: clean,
+    type: 'recovery',
+  });
+  if (error || !data.session) {
+    const msg = error?.message?.toLowerCase() || '';
+    if (msg.includes('expired') || msg.includes('already') || msg.includes('used')) {
+      throw Error('This password recovery link has expired or already been used. Request a new reset link.');
+    }
+    throw Error('This password recovery link is invalid. Request a new reset link.');
+  }
+  return data.session;
 }
 
 export async function updatePassword(password: string) {

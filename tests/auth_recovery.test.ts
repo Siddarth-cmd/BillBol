@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { classifyRecoveryError, recoveryRedirectUrl } from '../lib/account';
+import nodemailer from 'nodemailer';
+import { classifyRecoveryError, recoveryRedirectUrl, verifyRecoveryTokenHash } from '../lib/account';
 import { describeOriginSource, resolveAppOrigin } from '../lib/origin';
-import { sendInvitationEmail } from '../lib/invite-email';
+import { resolveEmailProvider, sendInvitationEmail } from '../lib/invite-email';
+import * as cloudModule from '../lib/cloud';
 
 describe('Password recovery helpers', () => {
   afterEach(() => {
@@ -87,5 +89,110 @@ describe('Centralized origin resolver & Resend diagnostics', () => {
     expect(res.delivered).toBe(false);
     expect(res.provider).toBe('resend');
     expect(res.reason).toMatch(/domain is not verified/i);
+  });
+
+  it('selects email provider independently and sends via Gmail SMTP with App Password without exposing secrets', async () => {
+    vi.stubEnv('EMAIL_PROVIDER', 'gmail');
+    vi.stubEnv('RESEND_API_KEY', '');
+    vi.stubEnv('EMAIL_FROM', '');
+    expect(resolveEmailProvider()).toBe('gmail');
+
+    // Missing Gmail credentials
+    vi.stubEnv('GMAIL_SMTP_USER', '');
+    vi.stubEnv('GMAIL_SMTP_APP_PASSWORD', '');
+    const missing = await sendInvitationEmail({
+      to: 'mech@gmail.com',
+      mechanicName: 'Mohan',
+      garageName: 'Jaadu',
+      role: 'mechanic',
+      inviteLink: 'https://bill-bol-siddarthn673-1189s-projects.vercel.app/invite#invite=' + 'a'.repeat(64),
+      code: '482913',
+      expiresAt: '2026-11-30T10:00:00Z',
+    });
+    expect(missing.delivered).toBe(false);
+    expect(missing.provider).toBe('gmail');
+    expect(missing.reason).toMatch(/GMAIL_SMTP_USER/i);
+
+    // Successful Gmail SMTP acceptance
+    vi.stubEnv('GMAIL_SMTP_USER', 'billbol.garage@gmail.com');
+    vi.stubEnv('GMAIL_SMTP_APP_PASSWORD', 'abcd efgh ijkl mnop');
+    vi.stubEnv('GMAIL_FROM_NAME', 'BillBol');
+
+    const sendMailSpy = vi.fn().mockResolvedValueOnce({
+      accepted: ['mech@gmail.com'],
+      rejected: [],
+    });
+    const transportSpy = vi.spyOn(nodemailer, 'createTransport').mockReturnValueOnce({
+      sendMail: sendMailSpy,
+    } as unknown as ReturnType<typeof nodemailer.createTransport>);
+
+    const sent = await sendInvitationEmail({
+      to: 'mech@gmail.com',
+      mechanicName: 'Mohan',
+      garageName: 'Jaadu',
+      role: 'mechanic',
+      inviteLink: 'https://bill-bol-siddarthn673-1189s-projects.vercel.app/invite#invite=' + 'a'.repeat(64),
+      code: '482913',
+      expiresAt: '2026-11-30T10:00:00Z',
+    });
+    expect(sent).toEqual({ delivered: true, provider: 'gmail' });
+    expect(transportSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        host: 'smtp.gmail.com',
+        port: 465,
+        secure: true,
+        auth: { user: 'billbol.garage@gmail.com', pass: 'abcdefghijklmnop' },
+      }),
+    );
+    expect(sendMailSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: '"BillBol" <billbol.garage@gmail.com>',
+        to: 'mech@gmail.com',
+      }),
+    );
+
+    // Gmail SMTP auth failure (535/EAUTH) must never expose app password
+    const authErr = Object.assign(new Error('Invalid login: 535-5.7.8 Username and Password not accepted'), {
+      code: 'EAUTH',
+      responseCode: 535,
+    });
+    vi.spyOn(nodemailer, 'createTransport').mockReturnValueOnce({
+      sendMail: vi.fn().mockRejectedValueOnce(authErr),
+    } as unknown as ReturnType<typeof nodemailer.createTransport>);
+
+    const failed = await sendInvitationEmail({
+      to: 'mech@gmail.com',
+      mechanicName: 'Mohan',
+      garageName: 'Jaadu',
+      role: 'mechanic',
+      inviteLink: 'https://bill-bol-siddarthn673-1189s-projects.vercel.app/invite#invite=' + 'a'.repeat(64),
+      code: '482913',
+      expiresAt: '2026-11-30T10:00:00Z',
+    });
+    expect(failed.delivered).toBe(false);
+    expect(failed.provider).toBe('gmail');
+    expect(failed.reason).toMatch(/authentication failed/i);
+    expect(failed.reason).not.toContain('abcdefghijklmnop');
+  });
+
+  it('verifies cross-device token_hash recovery via verifyOtp and rejects expired or invalid tokens', async () => {
+    const verifyOtpSpy = vi
+      .fn()
+      .mockResolvedValueOnce({ data: { session: { access_token: 'rec-token' } }, error: null })
+      .mockResolvedValueOnce({ data: { session: null }, error: { message: 'Token has expired or is invalid' } });
+
+    vi.spyOn(cloudModule, 'cloudClient').mockReturnValue({
+      auth: { verifyOtp: verifyOtpSpy },
+    } as unknown as ReturnType<typeof cloudModule.cloudClient>);
+
+    const session = await verifyRecoveryTokenHash('tok_' + 'a'.repeat(32));
+    expect(session).toEqual({ access_token: 'rec-token' });
+    expect(verifyOtpSpy).toHaveBeenCalledWith({
+      token_hash: 'tok_' + 'a'.repeat(32),
+      type: 'recovery',
+    });
+
+    await expect(verifyRecoveryTokenHash('tok_' + 'b'.repeat(32))).rejects.toThrow(/expired or already been used/i);
+    await expect(verifyRecoveryTokenHash('short')).rejects.toThrow(/malformed/i);
   });
 });

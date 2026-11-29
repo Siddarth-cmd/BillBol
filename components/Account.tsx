@@ -26,6 +26,7 @@ import {
   resetEmail,
   sendTeamInvite,
   updatePassword,
+  verifyRecoveryTokenHash,
   type InviteSendResponse,
   type Team,
 } from '../lib/account';
@@ -249,10 +250,13 @@ export function LoginForm({
   );
 }
 
+const RECOVERY_VERIFIED_KEY = 'billbol.recovery-verified';
+
 export function Recover() {
   const router = useRouter();
   const { message, isError, busy, run } = useRequest();
-  const [status, setStatus] = useState<'checking' | 'ready' | 'invalid'>('checking');
+  const [status, setStatus] = useState<'checking' | 'confirm_token' | 'ready' | 'invalid' | 'success'>('checking');
+  const [tokenHash, setTokenHash] = useState('');
   const [linkError, setLinkError] = useState('');
   const [showPw, setShowPw] = useState(false);
 
@@ -274,6 +278,9 @@ export function Recover() {
       const err = hashParams.get('error') || searchParams.get('error');
 
       if (err || errCode) {
+        try {
+          sessionStorage.removeItem(RECOVERY_VERIFIED_KEY);
+        } catch {}
         if (active) {
           setStatus('invalid');
           setLinkError(
@@ -285,21 +292,50 @@ export function Recover() {
         return;
       }
 
+      const th = searchParams.get('token_hash') || hashParams.get('token_hash') || '';
+      const linkType = searchParams.get('type') || hashParams.get('type') || '';
+      if (th && (!linkType || linkType === 'recovery')) {
+        // Require explicit user confirmation before consuming single-use recovery token (protects against email scanners).
+        if (active) {
+          setTokenHash(th);
+          setStatus('confirm_token');
+        }
+        return;
+      }
+
       const code = searchParams.get('code');
       if (code) {
-        const { error } = await client.auth.exchangeCodeForSession(code);
-        if (error) {
+        const { data, error } = await client.auth.exchangeCodeForSession(code);
+        if (error || !data.session) {
           if (active) {
             setStatus('invalid');
-            setLinkError('This password recovery link is invalid or expired. Request a new reset link.');
+            setLinkError(
+              'This recovery link could not be verified on this device. Request a new password reset link.',
+            );
           }
           return;
         }
+        try {
+          sessionStorage.setItem(RECOVERY_VERIFIED_KEY, '1');
+        } catch {}
+        history.replaceState(null, '', '/recover');
+        if (active) setStatus('ready');
+        return;
       }
+
+      const isHashRecovery = hashParams.get('type') === 'recovery' && Boolean(hashParams.get('access_token'));
+      let tabVerified = false;
+      try {
+        tabVerified = sessionStorage.getItem(RECOVERY_VERIFIED_KEY) === '1';
+      } catch {}
 
       const { data } = await client.auth.getSession();
       if (active) {
-        if (data.session) {
+        if (data.session && (isHashRecovery || tabVerified)) {
+          try {
+            sessionStorage.setItem(RECOVERY_VERIFIED_KEY, '1');
+          } catch {}
+          if (isHashRecovery) history.replaceState(null, '', '/recover');
           setStatus('ready');
         } else {
           setStatus('invalid');
@@ -312,7 +348,11 @@ export function Recover() {
       data: { subscription },
     } = client.auth.onAuthStateChange((event, session) => {
       if (!active) return;
-      if ((event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') && session) {
+      if (event === 'PASSWORD_RECOVERY' && session) {
+        try {
+          sessionStorage.setItem(RECOVERY_VERIFIED_KEY, '1');
+        } catch {}
+        history.replaceState(null, '', '/recover');
         setStatus('ready');
         setLinkError('');
       }
@@ -325,20 +365,51 @@ export function Recover() {
     };
   }, []);
 
+  async function confirmToken() {
+    if (!tokenHash) return;
+    await run(async () => {
+      await verifyRecoveryTokenHash(tokenHash);
+      try {
+        sessionStorage.setItem(RECOVERY_VERIFIED_KEY, '1');
+      } catch {}
+      history.replaceState(null, '', '/recover');
+      setTokenHash('');
+      setStatus('ready');
+    });
+  }
+
   return (
     <section className="os-auth-card" aria-label="Password recovery">
       <div style={{ marginBottom: 14 }}>
         <Brand />
       </div>
-      <h1>Choose a new password</h1>
+      <h1>
+        {status === 'confirm_token'
+          ? 'Verify recovery link'
+          : status === 'success'
+            ? 'Password updated'
+            : 'Create a new password'}
+      </h1>
       <p style={{ margin: '0 0 16px', fontSize: 13.5 }}>
-        Set a new password of at least 10 characters for your BillBol account.
+        {status === 'confirm_token'
+          ? 'Confirm below to verify your single-use recovery link and set a new password.'
+          : status === 'success'
+            ? 'Your BillBol password has been updated. Return to sign in with your new password.'
+            : 'Set a new password of at least 10 characters for your BillBol account.'}
       </p>
 
       {status === 'checking' && (
         <p className="notice" role="status">
-          <span>Verifying your recovery link…</span>
+          <span>Verifying recovery link…</span>
         </p>
+      )}
+
+      {status === 'confirm_token' && (
+        <div style={{ display: 'grid', gap: 12 }}>
+          <button type="button" style={{ width: '100%' }} disabled={busy} onClick={() => void confirmToken()}>
+            {busy ? 'Verifying link…' : 'Continue to reset password'}
+          </button>
+        </div>
       )}
 
       {status === 'invalid' && (
@@ -361,9 +432,13 @@ export function Recover() {
                 throw Error('Passwords do not match. Re-enter both fields identically.');
               }
               await updatePassword(pw);
+              try {
+                sessionStorage.removeItem(RECOVERY_VERIFIED_KEY);
+              } catch {}
               await cloudLogout();
+              setStatus('success');
               router.push('/login?reset=success');
-              return 'Password updated. Redirecting to sign in…';
+              return 'Password updated successfully. Redirecting to sign in…';
             });
           }}
         >
@@ -406,7 +481,7 @@ export function Recover() {
           </label>
 
           <button type="submit" style={{ width: '100%' }} disabled={busy}>
-            {busy ? 'Saving…' : 'Save new password'}
+            {busy ? 'Updating password…' : 'Update password'}
           </button>
         </form>
       )}
@@ -420,7 +495,7 @@ export function Recover() {
 
       <div className="os-auth-links">
         <Link href="/login" className="os-text-link">
-          Back to garage sign-in
+          Return to sign-in
         </Link>
       </div>
     </section>

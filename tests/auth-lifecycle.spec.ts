@@ -163,5 +163,11 @@ test('new user without garage sees Set up your garage onboarding', async ({ page
 test('password recovery handles expired link clearly on /recover', async ({ page }) => {
   await page.goto('/recover#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired');
   await expect(page.getByText(/password recovery link has expired/i)).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Back to garage sign-in' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Return to sign-in' })).toBeVisible();
+});
+
+test('cross-device token_hash link requires explicit user confirmation before consuming token', async ({ page }) => {
+  await page.goto('/recover?token_hash=sample_cross_device_token_hash_123456&type=recovery');
+  await expect(page.getByRole('heading', { name: 'Verify recovery link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue to reset password' })).toBeVisible();
 });

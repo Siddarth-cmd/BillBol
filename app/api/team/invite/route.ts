@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { authenticate, failure, readBody, RequestFailure, respond } from '../../garage/server';
 import { resolvePublicOrigin, sendInvitationEmail } from '../../../../lib/invite-email';
 
+export const runtime = 'nodejs';
+
 const inviteSchema = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('invite'),

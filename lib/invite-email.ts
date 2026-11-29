@@ -1,3 +1,4 @@
+import nodemailer from 'nodemailer';
 import { resolveAppOrigin } from './origin';
 
 export type InvitationEmailPayload = {
@@ -10,14 +11,30 @@ export type InvitationEmailPayload = {
   expiresAt: string;
 };
 
+export type EmailProvider = 'gmail' | 'resend' | 'none';
+
 export type EmailDeliveryResult = {
   delivered: boolean;
-  provider: 'resend' | 'none';
+  provider: EmailProvider;
   reason?: string;
 };
 
 export function resolvePublicOrigin(): string | null {
   return resolveAppOrigin();
+}
+
+export function resolveEmailProvider(): EmailProvider {
+  const explicit = (process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
+  if (explicit === 'gmail' || explicit === 'resend' || explicit === 'none') {
+    return explicit;
+  }
+  if ((process.env.GMAIL_SMTP_USER || '').trim() && (process.env.GMAIL_SMTP_APP_PASSWORD || '').trim()) {
+    return 'gmail';
+  }
+  if ((process.env.RESEND_API_KEY || '').trim() && (process.env.EMAIL_FROM || '').trim()) {
+    return 'resend';
+  }
+  return 'none';
 }
 
 function escapeHtml(value: string): string {
@@ -108,14 +125,81 @@ export function buildInvitationEmail(payload: InvitationEmailPayload) {
   return { subject, text, html };
 }
 
-export async function sendInvitationEmail(payload: InvitationEmailPayload): Promise<EmailDeliveryResult> {
+async function sendViaGmail(payload: InvitationEmailPayload): Promise<EmailDeliveryResult> {
+  const user = (process.env.GMAIL_SMTP_USER || '').trim();
+  const appPassword = (process.env.GMAIL_SMTP_APP_PASSWORD || '').replace(/\s+/g, '');
+  const fromName = ((process.env.GMAIL_FROM_NAME || 'BillBol').trim() || 'BillBol').replace(/["<>]/g, '');
+
+  if (!user || !appPassword) {
+    return {
+      delivered: false,
+      provider: 'gmail',
+      reason:
+        'Gmail SMTP is not configured (set GMAIL_SMTP_USER and GMAIL_SMTP_APP_PASSWORD). Share the invitation link or 6-digit code manually.',
+    };
+  }
+
+  const { subject, text, html } = buildInvitationEmail(payload);
+  try {
+    const transporter = nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      auth: {
+        user,
+        pass: appPassword,
+      },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
+    });
+
+    const info = await transporter.sendMail({
+      from: `"${fromName}" <${user}>`,
+      to: payload.to,
+      subject,
+      text,
+      html,
+    });
+
+    const accepted = Array.isArray(info.accepted) && info.accepted.length > 0;
+    const rejected = Array.isArray(info.rejected) && info.rejected.length > 0;
+    if (!accepted || rejected) {
+      return {
+        delivered: false,
+        provider: 'gmail',
+        reason: 'Gmail SMTP rejected the recipient address. Share the invitation link or 6-digit code manually.',
+      };
+    }
+
+    return { delivered: true, provider: 'gmail' };
+  } catch (err) {
+    const code = (err as { code?: string; responseCode?: number })?.code || '';
+    const responseCode = (err as { responseCode?: number })?.responseCode ?? 0;
+    if (code === 'EAUTH' || responseCode === 535 || responseCode === 534) {
+      return {
+        delivered: false,
+        provider: 'gmail',
+        reason:
+          'Gmail SMTP authentication failed. Verify GMAIL_SMTP_USER and your 16-character Gmail App Password.',
+      };
+    }
+    return {
+      delivered: false,
+      provider: 'gmail',
+      reason: 'Could not send email via Gmail SMTP. Share the invitation link or 6-digit code manually.',
+    };
+  }
+}
+
+async function sendViaResend(payload: InvitationEmailPayload): Promise<EmailDeliveryResult> {
   const apiKey = (process.env.RESEND_API_KEY || '').trim();
   const from = (process.env.EMAIL_FROM || '').trim();
   if (!apiKey || !from) {
     return {
       delivered: false,
-      provider: 'none',
-      reason: 'Email delivery is not configured (set RESEND_API_KEY and EMAIL_FROM). Use Copy invitation link or share the 6-digit code.',
+      provider: 'resend',
+      reason: 'Resend is not configured (set RESEND_API_KEY and EMAIL_FROM). Share the invitation link or 6-digit code manually.',
     };
   }
 
@@ -165,4 +249,20 @@ export async function sendInvitationEmail(payload: InvitationEmailPayload): Prom
       reason: 'Could not reach the email delivery service. Share the invitation link or 6-digit code manually.',
     };
   }
+}
+
+export async function sendInvitationEmail(payload: InvitationEmailPayload): Promise<EmailDeliveryResult> {
+  const provider = resolveEmailProvider();
+  if (provider === 'gmail') {
+    return sendViaGmail(payload);
+  }
+  if (provider === 'resend') {
+    return sendViaResend(payload);
+  }
+  return {
+    delivered: false,
+    provider: 'none',
+    reason:
+      'Email delivery is not configured (set EMAIL_PROVIDER=gmail with Gmail App Password, or Resend). Use Copy link or share the 6-digit code.',
+  };
 }

@@ -85,7 +85,15 @@ console.log(
 // 3. Optional Integrations
 console.log('\nOptional Integrations:');
 console.log(`  GROQ_WHISPER_MODEL            : ${(process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3-turbo').trim()}`);
-console.log(`  RESEND_API_KEY                : ${isSet('RESEND_API_KEY') ? 'PRESENT' : 'NOT SET (manual link/code fallback active)'}`);
+const emailProvider = (process.env.EMAIL_PROVIDER || '').trim().toLowerCase() || (
+  isSet('GMAIL_SMTP_USER') && isSet('GMAIL_SMTP_APP_PASSWORD') ? 'gmail (auto)' :
+  isSet('RESEND_API_KEY') && isSet('EMAIL_FROM') ? 'resend (auto)' : 'none'
+);
+console.log(`  EMAIL_PROVIDER                : ${emailProvider}`);
+console.log(`  GMAIL_SMTP_USER               : ${isSet('GMAIL_SMTP_USER') ? 'PRESENT' : 'NOT SET'}`);
+console.log(`  GMAIL_SMTP_APP_PASSWORD       : ${isSet('GMAIL_SMTP_APP_PASSWORD') ? 'PRESENT' : 'NOT SET'}`);
+console.log(`  GMAIL_FROM_NAME               : ${(process.env.GMAIL_FROM_NAME || 'BillBol').trim()}`);
+console.log(`  RESEND_API_KEY                : ${isSet('RESEND_API_KEY') ? 'PRESENT' : 'NOT SET'}`);
 console.log(`  EMAIL_FROM                    : ${isSet('EMAIL_FROM') ? 'PRESENT' : 'NOT SET'}`);
 console.log(`  NEXT_PUBLIC_SITE_URL          : ${isSet('NEXT_PUBLIC_SITE_URL') ? 'PRESENT' : 'NOT SET (uses browser origin)'}`);
 console.log(`  GEMINI_API_KEY (fallback)     : ${isSet('GEMINI_API_KEY') ? 'PRESENT' : 'NOT SET'}`);
