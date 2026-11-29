@@ -63,7 +63,10 @@ export async function GET(request:Request) {
       }
       return [key,rows];
     }));
-    return respond({userId:user.id,garages,garageId,geminiConfigured:Boolean(process.env.GEMINI_API_KEY),...Object.fromEntries(results)});
+    const aiProvider=(process.env.AI_PROVIDER||'').trim().toLowerCase()==='gemini'?'gemini':((process.env.AI_PROVIDER||'').trim().toLowerCase()==='groq'||Boolean((process.env.GROQ_API_KEY||'').trim()))?'groq':'gemini';
+    const aiConfigured=aiProvider==='groq'?Boolean((process.env.GROQ_API_KEY||'').trim()):Boolean((process.env.GEMINI_API_KEY||'').trim());
+    const whisperConfigured=Boolean((process.env.GROQ_API_KEY||'').trim());
+    return respond({userId:user.id,garages,garageId,aiConfigured,aiProvider,whisperConfigured,geminiConfigured:Boolean(process.env.GEMINI_API_KEY),...Object.fromEntries(results)});
   } catch(error){return failure(error);}
 }
 

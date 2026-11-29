@@ -1,9 +1,24 @@
 import { cloudClient } from "./cloud";
 
-export type Part = { id: string; name: string; unit: string; quantity: number; reorder_level: number; purchase_paise: number; selling_paise: number };
+export type Part = { id: string; name: string; unit: string; quantity: number; reorder_level: number; purchase_paise: number; selling_paise: number; active?: boolean; compatibility_note?: string };
 export type Movement = { id: string; part_id: string; job_id: string | null; delta: number; balance: number; reason: string; created_at: string };
 export type Payment = { id: string; invoice_id: string; amount_paise: number; method: string; status: "pending" | "completed" | "reversed"; reference: string; created_at: string };
-type Billing = { contact: string; tax_bps: number };
+type Billing = {
+  contact: string;
+  tax_bps: number;
+  business_category?: string;
+  address_line1?: string;
+  address_line2?: string;
+  city?: string;
+  state?: string;
+  pin_code?: string;
+  country?: string;
+  phone?: string;
+  email?: string;
+  gstin?: string;
+  invoice_prefix?: string;
+  invoice_notes?: string;
+};
 type Discount = { job_id: string; discount_paise: number };
 export type FinanceData = { parts: Part[]; moves: Movement[]; payments: Payment[]; billing: Billing; discounts: Discount[] };
 async function pages<T>(table: string, garageId: string, order: string, ascending = true): Promise<T[]> {
@@ -42,6 +57,87 @@ export async function writeFinance(garageId: string, action: string, data: Recor
   const result = await cloudClient().rpc("billbol_finance_action", { p_garage: garageId, p_action: action, p_data: data, p_key: key });
   if (result.error) throw Error(result.error.message);
   sessionStorage.removeItem(signature);
+}
+
+export type CatalogueImportItem = {
+  name: string;
+  category: "Part" | "Labour" | "Service";
+  unit: string;
+  sellingPaise: number;
+  purchasePaise?: number;
+  stockQty: number;
+  reorderLevel?: number;
+  aliases: string[];
+  compatibilityNote?: string;
+  approvePrice: boolean;
+  overwriteExisting?: boolean;
+};
+
+export type CatalogueImportResult = {
+  createdParts: number;
+  createdPrices: number;
+  updatedPrices: number;
+  skipped: number;
+};
+
+export async function importStarterCatalogue(
+  garageId: string,
+  items: CatalogueImportItem[],
+): Promise<CatalogueImportResult> {
+  const bytes = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify([garageId, "catalogue_import", items])),
+  );
+  const signature =
+    "billbol.catalogue.import." +
+    Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, "0")).join("");
+  const key = sessionStorage.getItem(signature) ?? crypto.randomUUID();
+  sessionStorage.setItem(signature, key);
+  const { data, error } = await cloudClient().rpc("billbol_import_catalogue", {
+    p_garage: garageId,
+    p_items: items,
+    p_key: key,
+  });
+  if (error) {
+    throw Error(
+      error.code === "42501" ? "Garage owner permission is required." : error.message,
+    );
+  }
+  sessionStorage.removeItem(signature);
+  return data as CatalogueImportResult;
+}
+
+export type BulkStockItem = {
+  id: string;
+  quantity: number;
+  reason?: string;
+};
+
+export async function bulkInitStock(
+  garageId: string,
+  items: BulkStockItem[],
+): Promise<{ updated: number; skipped: number }> {
+  const bytes = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify([garageId, "bulk_stock_init", items])),
+  );
+  const signature =
+    "billbol.bulk.stock." +
+    Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, "0")).join("");
+  const key = sessionStorage.getItem(signature) ?? crypto.randomUUID();
+  sessionStorage.setItem(signature, key);
+  const { data, error } = await cloudClient().rpc("billbol_bulk_init_stock", {
+    p_garage: garageId,
+    p_items: items,
+    p_key: key,
+  });
+  if (error) {
+    throw Error(
+      error.code === "42501" ? "Garage owner permission is required." : error.message,
+    );
+  }
+  sessionStorage.removeItem(signature);
+  return data as { updated: number; skipped: number };
 }
 export function paise(value: string): number {
   if (!/^\d{1,11}(\.\d{1,2})?$/.test(value.trim())) throw Error("Enter a non-negative amount with up to two decimal places.");

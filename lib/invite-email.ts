@@ -1,0 +1,170 @@
+export type InvitationEmailPayload = {
+  to: string;
+  mechanicName: string;
+  garageName: string;
+  role: 'mechanic';
+  inviteLink: string;
+  code: string;
+  expiresAt: string;
+};
+
+export type EmailDeliveryResult = {
+  delivered: boolean;
+  provider: 'resend' | 'none';
+  reason?: string;
+};
+
+/**
+ * Resolve trusted public origin strictly from BILLBOL_PUBLIC_ORIGIN.
+ * Never derives links from untrusted request Host or X-Forwarded-Host headers.
+ */
+export function resolvePublicOrigin(): string | null {
+  const raw = (process.env.BILLBOL_PUBLIC_ORIGIN || '').trim();
+  if (!raw) {
+    return process.env.NODE_ENV === 'production' ? null : 'http://localhost:3000';
+  }
+  try {
+    const parsed = new URL(raw);
+    const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+    if (parsed.protocol === 'https:' || (isLocal && parsed.protocol === 'http:')) {
+      return parsed.origin;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+export function buildInvitationEmail(payload: InvitationEmailPayload) {
+  const expiryFormatted = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(payload.expiresAt));
+
+  const subject = `${payload.garageName} invited you to join BillBol`;
+  const text = [
+    `BillBol — Voice-First Garage OS`,
+    ``,
+    `Hello ${payload.mechanicName},`,
+    `${payload.garageName} has invited you to join their workshop on BillBol as a ${payload.role}.`,
+    ``,
+    `BillBol helps two-wheeler mechanics record repairs by voice in Hinglish or English, manage assigned job cards, and prepare accurate customer bills.`,
+    ``,
+    `Accept invitation link (valid for 24 hours, until ${expiryFormatted} IST):`,
+    payload.inviteLink,
+    ``,
+    `Or enter this 6-digit invitation code on the Join your garage screen after signing in with ${payload.to}:`,
+    payload.code,
+    ``,
+    `Note: You must sign in or create an account with ${payload.to} to accept this invitation.`,
+  ].join('\n');
+
+  const html = `
+<!doctype html>
+<html>
+  <body style="margin:0;padding:24px;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#18181b;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:12px;overflow:hidden;">
+      <tr>
+        <td style="padding:20px 24px;background:#101113;color:#F5F5F4;">
+          <table role="presentation" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="vertical-align:middle;padding-right:10px;">
+                <span style="display:inline-block;width:26px;height:26px;line-height:26px;text-align:center;border-radius:7px;background:#F97316;color:#101113;font-weight:800;font-size:14px;">B</span>
+              </td>
+              <td style="vertical-align:middle;">
+                <strong style="font-size:18px;letter-spacing:-0.02em;color:#F5F5F4;">Bill<span style="color:#FB923C;">Bol</span></strong>
+                <span style="display:inline-block;margin-left:8px;font-size:12px;color:#A1A1AA;">Two-Wheeler Garage OS</span>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:24px;">
+          <h1 style="margin:0 0 12px;font-size:20px;line-height:1.3;">You're invited to ${escapeHtml(payload.garageName)}</h1>
+          <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#3f3f46;">
+            Hello ${escapeHtml(payload.mechanicName)},<br />
+            <strong>${escapeHtml(payload.garageName)}</strong> has invited you to join their workshop team on BillBol as a <strong>${escapeHtml(payload.role)}</strong>.
+          </p>
+          <p style="margin:0 0 20px;font-size:13px;line-height:1.5;color:#52525b;">
+            BillBol lets mechanics log two-wheeler repairs by voice in Hinglish or English, track assigned job cards, and submit completed work for billing.
+          </p>
+          <p style="margin:0 0 20px;">
+            <a href="${escapeHtml(payload.inviteLink)}" style="display:inline-block;padding:12px 20px;background:#f97316;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">
+              Accept invitation
+            </a>
+          </p>
+          <div style="margin:0 0 18px;padding:14px 16px;background:#f4f4f5;border-radius:8px;border:1px solid #e4e4e7;">
+            <div style="font-size:12px;color:#52525b;margin-bottom:4px;">6-digit invitation code</div>
+            <div style="font-size:24px;font-weight:700;letter-spacing:0.22em;font-family:monospace;color:#18181b;">${escapeHtml(payload.code)}</div>
+          </div>
+          <p style="margin:0 0 8px;font-size:12px;color:#52525b;">
+            This invitation expires in <strong>24 hours</strong> (${escapeHtml(expiryFormatted)} IST).
+          </p>
+          <p style="margin:0;font-size:12px;color:#71717a;">
+            Sign in or create your BillBol account using <strong>${escapeHtml(payload.to)}</strong> to accept.
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`.trim();
+
+  return { subject, text, html };
+}
+
+export async function sendInvitationEmail(payload: InvitationEmailPayload): Promise<EmailDeliveryResult> {
+  const apiKey = (process.env.RESEND_API_KEY || '').trim();
+  const from = (process.env.EMAIL_FROM || '').trim();
+  if (!apiKey || !from) {
+    return {
+      delivered: false,
+      provider: 'none',
+      reason: 'Email delivery is not configured (set RESEND_API_KEY and EMAIL_FROM). Use Copy invitation link or share the 6-digit code.',
+    };
+  }
+
+  const { subject, text, html } = buildInvitationEmail(payload);
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        from,
+        to: [payload.to],
+        subject,
+        text,
+        html,
+      }),
+    });
+    if (!response.ok) {
+      return {
+        delivered: false,
+        provider: 'resend',
+        reason: `Email provider returned HTTP ${response.status}. Share the invitation link or 6-digit code manually.`,
+      };
+    }
+    return { delivered: true, provider: 'resend' };
+  } catch {
+    return {
+      delivered: false,
+      provider: 'resend',
+      reason: 'Could not reach the email delivery service. Share the invitation link or 6-digit code manually.',
+    };
+  }
+}

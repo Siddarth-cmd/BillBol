@@ -1,7 +1,7 @@
 export type Category = 'Part'|'Labour'|'Service';
 export type Approval = 'none'|'pending'|'recommended'|'approved'|'rejected';
 export type Origin = 'voice'|'text'|'simulation';
-export type Price = {id:string,name:string,category:Category,aliases:string[],unitPaise:number,active:boolean};
+export type Price = {id:string,name:string,category:Category,aliases:string[],unitPaise:number,active:boolean,unit?:string,sparePartId?:string|null,compatibilityNote?:string,updatedAt?:string};
 export type Entry = {id:string,name:string,category:Category,quantity:number,unit:string,paise:number|null,source:string,by:string,at:string,completed:boolean,approval:Approval,origin:Origin};
 export type Vehicle = {customer:string,phone:string,registration:string,category:string,manufacturer:string,model:string,mechanic:string,complaint:string,odometer:string};
 export type Event = {at:string,text:string,kind:string};
@@ -12,8 +12,8 @@ export const uid=()=>crypto.randomUUID();
 const now=()=>new Date().toISOString();
 export const money=(n:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:n%100?2:0,maximumFractionDigits:2}).format(n/100);
 export const displayDate=(v:string)=>new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(v));
-const words:Record<string,number>={zero:0,ek:1,one:1,do:2,two:2,teen:3,three:3,chaar:4,char:4,four:4,paanch:5,panch:5,five:5,six:6,seven:7,eight:8,nine:9,ten:10,twenty:20,thirty:30,forty:40,fifty:50,pachaas:50,pachas:50,sixty:60,seventy:70,eighty:80,assi:80,ninety:90,bees:20,tees:30,chaalis:40};
-const hindi:Record<string,string>={'एक':'ek','दो':'do','तीन':'teen','चार':'chaar','पांच':'paanch','पाँच':'paanch','सौ':'sau','अस्सी':'assi','पचास':'pachaas','साढ़े':'saadhe','हजार':'hazaar','हज़ार':'hazaar','लेबर':'labour','ब्रेक पैड':'brake pads','इंजन ऑयल':'engine oil','लीटर':'litre','नहीं':'nahi','किया':'kiya','और':'aur','रुपये':'rupaye','चेन':'chain','टाइट':'tight'};
+const words:Record<string,number>={zero:0,ek:1,one:1,do:2,two:2,teen:3,three:3,chaar:4,char:4,four:4,paanch:5,panch:5,five:5,six:6,seven:7,eight:8,nine:9,ten:10,das:10,eleven:11,twelve:12,fifteen:15,twenty:20,bees:20,twentyfive:25,pachis:25,pachees:25,thirty:30,tees:30,thirtyfive:35,paintis:35,forty:40,chaalis:40,fortyfive:45,pentalis:45,fifty:50,pachaas:50,pachas:50,sixty:60,saath:60,seventy:70,sattar:70,eighty:80,assi:80,ninety:90,nabbe:90,dedh:1.5,dhai:2.5};
+const hindi:Record<string,string>={'एक':'ek','दो':'do','तीन':'teen','चार':'chaar','पांच':'paanch','पाँच':'paanch','दस':'das','बीस':'bees','पच्चीस':'pachees','तीस':'tees','चालीस':'chaalis','पचास':'pachaas','साठ':'saath','सत्तर':'sattar','अस्सी':'assi','नब्बे':'nabbe','डेढ़':'dedh','ढाई':'dhai','सौ':'sau','साढ़े':'saadhe','हजार':'hazaar','हज़ार':'hazaar','लेबर':'labour','ब्रेक पैड':'brake pads','इंजन ऑयल':'engine oil','एयर फिल्टर':'air filter','क्लच केबल':'clutch cable','स्पार्क प्लग':'spark plug','पंक्चर':'puncture','सर्विस':'service','एक्टिवा':'activa','चेंज':'change','रिप्लेस':'replace','लीटर':'litre','नहीं':'nahi','किया':'kiya','और':'aur','रुपये':'rupaye','चेन':'chain','टाइट':'tight'};
 export function normalize(t:string){for(const [a,b] of Object.entries(hindi))t=t.replaceAll(a,b);return t.toLowerCase().replace(/[०-९]/g,c=>String(c.charCodeAt(0)-2406)).replace(/\s+/g,' ').trim()}
 export function amount(text:string):number|null{
  const s=normalize(text).replace(/(?:rupees?|rupaye|rs\.?|inr|₹|only|karo|and)/g,' ').trim();
@@ -52,8 +52,15 @@ export function hear(j:Job,raw:string,prices:Price[],origin:Origin='text',confid
  if(!matches.length){record(j,'No matching entry to change.');return}if(matches.length>1){j.draft={items,choice:matches.map(e=>e.id),command:s};record(j,prompt(j));return}return change(j,items,matches[0],s,origin)}
  const need=missing(items);if(j.draft&&need){const p=amount(s);if(p===null){record(j,'Enter one unit price for '+need.name+'.');return}setPrice(need,p,'Mechanic input',j.mechanic);j.draft={items};record(j,prompt(j));return}
  if(j.draft){record(j,'Confirm or cancel the pending update first.');return}
- const choices=catalog.map(([name,category,aliases])=>({name,category,aliases:[...aliases]}));
- for(const p of prices.filter(p=>p.active)){let known=choices.find(c=>c.name.toLowerCase()===p.name.toLowerCase());if(!known){known={name:p.name,category:p.category,aliases:[]};choices.push(known)}known.aliases.push(p.name.toLowerCase(),...p.aliases.map(normalize))}
+ const activePrices=prices.filter(p=>p.active);
+ const choices:{name:string,category:Category,aliases:string[]}[]=activePrices.map(p=>({name:p.name,category:p.category,aliases:[p.name.toLowerCase(),...p.aliases.map(normalize)].filter(Boolean)}));
+ const approvedAliases=new Set(choices.flatMap(c=>c.aliases));
+ for(const [name,category,aliases] of catalog){
+  const existing=choices.find(c=>c.name.toLowerCase()===name.toLowerCase());
+  const filtered=aliases.filter(a=>!approvedAliases.has(a));
+  if(existing){existing.aliases.push(...filtered)}
+  else if(filtered.length){choices.push({name,category,aliases:filtered})}
+ }
  // Bind the spoken labour amount to this service once, without adding a second labour charge.
  const chainLabour=s.match(/\bchain (?:adjustment|tight) ka ([^,.]{1,50}?) (?:labour|labor)(?: add karo)?(?=[,.]|$)/);
  if(chainLabour&&amount(chainLabour[1])!==null){

@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="14" fill="#F97316"/><g fill="#141619" transform="skewX(-11)"><path d="M17 29h6v12h-6zM27 20h6v25h-6zM37 13h6v36h-6zM47 23h6v13h-6z"/></g><path d="m41 51 9-9h5l-9 9z" fill="#141619"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#F97316"/>
+  <rect x="2" y="2" width="60" height="60" rx="15" stroke="#101113" stroke-opacity="0.14" stroke-width="2"/>
+  <!-- Voice waveform bars -->
+  <rect x="13" y="24" width="5.5" height="16" rx="2.75" fill="#101113"/>
+  <rect x="22" y="15" width="5.5" height="34" rx="2.75" fill="#F5F5F4"/>
+  <rect x="31" y="21" width="5.5" height="22" rx="2.75" fill="#101113"/>
+  <!-- Open-end spanner / wrench silhouette -->
+  <path d="M47.8 16.5a8.5 8.5 0 0 0-8.6 11.4l-5.8 5.8a2.6 2.6 0 0 0 0 3.7l1.2 1.2a2.6 2.6 0 0 0 3.7 0l5.8-5.8a8.5 8.5 0 0 0 10.9-10.7l-4.4 4.4-3.7-.9-.9-3.7 4.4-4.4a8.5 8.5 0 0 0-2.6-1z" fill="#101113"/>
+</svg>

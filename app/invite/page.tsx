@@ -1,2 +1,5 @@
-import Cloud from '../../components/Cloud';
-export default function InvitationPage(){return <Cloud/>;}
+import InviteOnboarding from '../../components/InviteOnboarding';
+
+export default function InvitationPage() {
+  return <InviteOnboarding />;
+}

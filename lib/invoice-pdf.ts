@@ -15,7 +15,12 @@ export async function downloadInvoicePdf(invoice: PrintableInvoice) {
   const ctx=canvas.getContext('2d');
   if(!ctx)throw Error('PDF rendering is unavailable. Use Print or save.');
   let y=0,page=0;
-  const start=()=>{ctx.fillStyle='#fff';ctx.fillRect(0,0,1240,1754);y=100;ctx.fillStyle='#202520';};
+  const start=()=>{
+    ctx.fillStyle='#FFFFFF';ctx.fillRect(0,0,1240,1754);
+    ctx.fillStyle='#F97316';ctx.fillRect(72,48,18,18);
+    ctx.fillStyle='#171717';ctx.font='bold 22px sans-serif';ctx.fillText('BillBol · Service Invoice',102,64);
+    y=118;ctx.fillStyle='#171717';
+  };
   const finish=()=>{ctx.font='22px sans-serif';ctx.fillText('BillBol   ·   '+invoice.number+'   ·   '+(page+1),72,1690);
     if(page>0)pdf.addPage();pdf.addImage(canvas.toDataURL('image/jpeg',.94),'JPEG',0,0,210,297);page++;};
   const line=(value:string,size=28,bold=false)=>{

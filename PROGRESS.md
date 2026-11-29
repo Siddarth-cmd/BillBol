@@ -134,9 +134,129 @@ No further code changes are required at this stage. Please review and, when read
 ## Modern Garage OS and dictation
 The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten browser tests, strict TypeScript, lint and production build recorded above. The repair editor now uses a labelled native textarea shared by the production and evaluator job cards. Input and paste events only edit text. An explicit review action starts extraction. Unrecognised text and edits made during pending extraction are retained. The developer confirmed no Wispr Flow development usage.
 
+## Voice Pipeline Repair, Groq Integration, and SaaS UI Overhaul (29 November 2026)
+- **Voice & Extraction Repairs:**
+  - Diagnosed and fixed `components/Voice.tsx` premature release failures (`started === undefined`), interim-to-final speech race conditions on `stop()`, and missing Tap-to-Speak / Stop / Cancel controls.
+  - Added optional server-side Groq Whisper fallback (`app/api/transcribe/route.ts`, `whisper-large-v3-turbo`) when browser `SpeechRecognition` is unavailable or fails with network/language errors, using the same authorized `MediaStream` and releasing all tracks reliably.
+  - Implemented `AI_PROVIDER=groq` (`openai/gpt-oss-120b` with strict JSON Schema structured outputs) in `app/api/extract/route.ts`, keeping Gemini (`AI_PROVIDER=gemini`) as an optional fallback.
+  - Enhanced `lib/provider.ts` (`validateProposal`) and `lib/engine.ts` (`dedh`, `dhai`, additional Hindi/Devanagari terms) to prevent hallucinated prices and support Hinglish repair numbers.
+  - Updated `components/Cloud.tsx` and `app/api/garage/route.ts` so AI extraction is enabled by default when `AI_PROVIDER=groq` or `gemini` is configured without requiring `GEMINI_API_KEY` for Groq.
+- **UI/UX Overhaul:**
+  - Updated `app/design-system.css` with dark/light automotive SaaS tokens (`#101113` / `#181A1E` / `#F97316` / `#C2410C`), consistent `4px`/`8px` spacing, tabular numbers, and zero default disclosure triangles.
+  - Redesigned `components/AuthShell.tsx` and `components/Account.tsx` (split-screen login/register, password eye toggle, segmented role toggle, accessible validation).
+  - Redesigned `components/GarageShell.tsx` (grouped sidebar, avatar dropdown menu with Escape/outside-click handling, mobile bottom navigation).
+  - Redesigned `components/Cloud.tsx`, `components/JobPipeline.tsx`, `components/Insights.tsx`, `components/Directory.tsx`, and `components/Finance.tsx` (operational KPI overview, 7-day real invoice revenue chart, 2-column job card workspace, AI repair review panel, spare parts stock table, invoice & payment tables).
+  - Updated `public/sw.js` (`billbol-assets-v3`) and `components/Pwa.tsx` to unregister service workers and clear caches in development mode.
+
+## E2E Regression Fixes (29 November 2026)
+- **Root Causes & Fixes:**
+  - `tests/dictation.spec.ts` (lines 6 & 32): `cloudConfigured()` in `lib/cloud.ts` rejected `NEXT_PUBLIC_SUPABASE_ANON_KEY="synthetic-browser-test-key"` (used by `playwright.config.ts`) and legacy JWT anon keys because it enforced a `/^(sb-|sb_publishable_)/` prefix, causing `Cloud.tsx` to render `<LoginForm />` instead of `GarageShell` and `JobPipeline`. Simplified `cloudConfigured()` to check `Boolean(u && k)`.
+  - `tests/voice.spec.ts` (line 107): `finish()` in `components/Voice.tsx` relied on `stopRecorder()` resolving via `MediaRecorder.onstop` to call `stopTracks()`. When `MediaRecorder.stop()` did not fire `onstop`, microphone tracks were not released synchronously, and cancellation did not explicitly disable Whisper fallback. Updated `finish()` to call `stopTracks()` synchronously on non-fallback completion/cancellation, added an `allowFallback` flag (`false` on `cancel`), and added a 300ms safety timeout in `stopRecorder()`.
+- **Verified Checks after Fixes:**
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: 5 test files passed, 40/40 unit/API tests passed (`engine.test.ts` 26, `finance.test.ts` 3, `provider.groq.test.ts` 5, `production.test.ts` 5, `customer.test.ts` 1).
+  - Playwright E2E (`tests/voice.spec.ts`, `tests/dictation.spec.ts`) and `npm run build` are ready to be re-run directly in Windows PowerShell.
+
+## Smart Mechanic Invitations, Starter Catalogue & Inventory Sync (29 November 2026)
+- **Confirmed Root Cause of `"Invitation unavailable"`:**
+  - `lib/account.ts` (`register`) hardcoded `emailRedirectTo: location.origin + '/login'` and `inviteFromUrl()` stripped `#invite=...` into tab-scoped `sessionStorage`, losing invitation context across email confirmation or new tabs.
+  - `app/invite/page.tsx` rendered `<Cloud />` directly, which only showed `<Onboard />` when the user had zero garages (ignoring invitations for existing accounts).
+  - `billbol_account` (`join` in migration 002) returned the exact same generic `'Invitation unavailable'` exception for malformed, unknown, expired, revoked, already-redeemed, and email-mismatched tokens.
+- **Implemented Improvements:**
+  - **Migration `202611290008_invitations_and_catalogue.sql`:** Forward-only migration adding `mechanic_name`, `role`, `code_hash`, `code_attempts`, and 24-hour default expiration to `public.employee_invitations`; `billbol_account` actions `preview_invite`, `join_code` (with 15-minute 5-attempt rate limiting + brute-force lockout), `resend_invite`, and last-owner removal protection; `spare_parts.active` + `compatibility_note`, `garage_price_list.unit` + `spare_part_id` + `compatibility_note`, `archive_part`, selling price sync trigger, and idempotent owner-only `billbol_import_catalogue` RPC.
+  - **Email & `/invite` Onboarding:** Added `lib/invite-email.ts` and `app/api/team/invite/route.ts` using `BILLBOL_PUBLIC_ORIGIN` for trusted links and Resend (`RESEND_API_KEY`, `EMAIL_FROM`) with honest delivery reporting and copy-link/6-digit code fallback. Created `components/InviteOnboarding.tsx` and updated `app/invite/page.tsx` and `components/Account.tsx` (`TeamSettings`, `Onboard`, `LoginForm`).
+  - **Starter Catalogue & UI:** Added `lib/starter-catalogue.ts` (25 two-wheeler spare parts + 15 service/labour charges + `matchApprovedPrice`), `components/StarterCatalogueModal.tsx` (actual stock defaults to 0, explicit owner price approval, duplicate-safe import), and upgraded Garage Memory (`components/Cloud.tsx`), Inventory (`components/Finance.tsx`), and alias precedence (`lib/engine.ts`).
+- **Verified Checks:**
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: 6 test files passed, **46/46** unit/API/PGlite tests passed (including 6 new tests in `tests/invitations_catalogue.test.ts`).
+  - `npm run test:db`: all 3 PostgreSQL integration suites (`verify.mjs`, `verify-accounts.mjs`, `verify-finance.mjs`) passed through all 8 migrations.
+
+## Final Visual Polish, Branding, Contrast Fixes & Inventory Setup (29 November 2026)
+- **Confirmed CSS & Visual Root Causes:**
+  - **Customer portal dark mode unreadable text:** `app/layout.tsx` imports `app/globals.css` before `app/design-system.css`. `design-system.css` only scoped `.panel` under `.work`, whereas `components/CustomerAccess.tsx` used `<main className="customer-record">` without `.work`, causing `.panel` to inherit `globals.css`'s light `#fffef8` background while `body` had dark-mode `#F5F5F4` text.
+  - **Broken `MarketingPreview` buttons & spacing:** `.marketing-preview`, `.mp-header`, `.mp-beam`, and `.mp-controls` in `components/MarketingPreview.tsx` had no styling in `design-system.css` or `globals.css`, falling back to unstyled browser buttons over the motorcycle photo.
+  - **Underlined / purple visited brand links & clipped collapsed sidebar:** `Brand.tsx` rendered an unstyled `<Link className="brand-word">` without `text-decoration: none` or `color: inherit`, and `.os-compact` hid `.brand-word` completely instead of switching to a compact icon-only mark with centered rail buttons and `overflow-x: hidden`.
+- **Implemented Fixes:**
+  - **Theme, Contrast & Customer Portal:** Updated `app/design-system.css` and `components/CustomerAccess.tsx` with semantic light/dark tokens, WCAG AA badge colors, paper-white `.customer-invoice` preview (`#FFFFFF` / `#171717` / `#52525B`) regardless of theme, complimentary `₹0` clarification label, and explicit `₹0` confirmation guard in `components/Cloud.tsx`.
+  - **Custom `BrandLogo` SVG:** Updated `public/icon.svg` with an original waveform + spanner SVG, created `components/BrandLogo.tsx` (`full`/`compact`, `dark`/`light`/`auto`), and updated `components/Brand.tsx`, `components/AuthShell.tsx`, `components/GarageShell.tsx`, `components/CustomerAccess.tsx`, `lib/invoice-pdf.ts`, and `lib/invite-email.ts`.
+  - **Login Demo & Sidebar:** Styled `.marketing-preview` with `01 / 06` counter, 6-step progress bar, styled Play/Pause + Prev/Next buttons, and `prefers-reduced-motion` support; fixed `.os-compact` sidebar centering and compact logo mark.
+  - **Bulk Stock Setup, Inventory Statuses & Structured Garage Profile (Migration `202611290009_garage_profile_and_bulk_stock.sql`):** Added owner-only idempotent `billbol_bulk_init_stock` RPC and UI (`Use suggested quantities` + explicit confirmation), corrected `Out of stock` / `Low stock` / `In stock` / `Archived` status logic and 4-card metrics without mixing physical units, and replaced the single billing textarea with structured garage profile & invoice fields (`garageName`, `businessCategory`, address, `city`, `state`, `pinCode`, `country`, `phone`, `email`, `gstin`, `taxBps`, `invoicePrefix`, `invoiceNotes`) validated server-side.
+- **Verified Checks:**
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: 7 test files passed, **50/50** unit/API/PGlite tests passed (including 4 new tests in `tests/polish_profile_stock.test.ts`).
+  - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+
+### Customer Portal E2E Regression Fix (`tests/customer.spec.ts`)
+- **Confirmed Root Cause:** During the `components/CustomerAccess.tsx` contrast/layout update, the repair justification line was changed from `<p>Reason for work · {e.reason}</p>` to inline `· Reason: {e.reason}`, and the discount line was changed from `Discount · {money(i.discount_paise)}` to `Discount · −{money(i.discount_paise)}`, causing `tests/customer.spec.ts:19` (`getByText('Reason for work · Pads worn')`) to fail (and would have affected line 26 `Discount · ₹10`).
+- **Fix:** Restored `<p>Reason for work · {e.reason}</p>` as a dedicated paragraph and `Discount · {money(i.discount_paise)}` in `components/CustomerAccess.tsx`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` passed **50/50** across 7 test files. Ready to re-run `tests/customer.spec.ts` / full E2E in Windows PowerShell.
+
 All six local checks passed on 28 November 2026. Vitest passed 29 tests, all three PostgreSQL suites passed, and Edge passed all 10 browser tests in 31.6 seconds. ESLint, strict TypeScript and the Next.js production build exited successfully. The two current-schema PostgreSQL suites applied all seven migrations from scratch. The original database suite separately tested the baseline schema. The browser suite used controlled speech and customer API responses. The database suite verified customer decisions independently against PostgreSQL.
 
 Verified release acceptance is 6/10 (60%). The four external checks listed above remain open. The build is ready for staging. Hosted database schema, email delivery, cross-device sessions, real workshop recognition, live Gemini extraction, message delivery, and deployed availability remain unverified. The publication branch in migration 007 must be checked on hosted Supabase because the disposable database has no Supabase Realtime service.
 
 ## Modern Garage OS and dictation
 The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten browser tests, strict TypeScript, lint and production build recorded above. The repair editor now uses a labelled native textarea shared by the production and evaluator job cards. Input and paste events only edit text. An explicit review action starts extraction. Unrecognised text and edits made during pending extraction are retained. The developer confirmed no Wispr Flow development usage.
+
+## Voice Pipeline Repair, Groq Integration, and SaaS UI Overhaul (29 November 2026)
+- **Voice & Extraction Repairs:**
+  - Diagnosed and fixed `components/Voice.tsx` premature release failures (`started === undefined`), interim-to-final speech race conditions on `stop()`, and missing Tap-to-Speak / Stop / Cancel controls.
+  - Added optional server-side Groq Whisper fallback (`app/api/transcribe/route.ts`, `whisper-large-v3-turbo`) when browser `SpeechRecognition` is unavailable or fails with network/language errors, using the same authorized `MediaStream` and releasing all tracks reliably.
+  - Implemented `AI_PROVIDER=groq` (`openai/gpt-oss-120b` with strict JSON Schema structured outputs) in `app/api/extract/route.ts`, keeping Gemini (`AI_PROVIDER=gemini`) as an optional fallback.
+  - Enhanced `lib/provider.ts` (`validateProposal`) and `lib/engine.ts` (`dedh`, `dhai`, additional Hindi/Devanagari terms) to prevent hallucinated prices and support Hinglish repair numbers.
+  - Updated `components/Cloud.tsx` and `app/api/garage/route.ts` so AI extraction is enabled by default when `AI_PROVIDER=groq` or `gemini` is configured without requiring `GEMINI_API_KEY` for Groq.
+- **UI/UX Overhaul:**
+  - Updated `app/design-system.css` with dark/light automotive SaaS tokens (`#101113` / `#181A1E` / `#F97316` / `#C2410C`), consistent `4px`/`8px` spacing, tabular numbers, and zero default disclosure triangles.
+  - Redesigned `components/AuthShell.tsx` and `components/Account.tsx` (split-screen login/register, password eye toggle, segmented role toggle, accessible validation).
+  - Redesigned `components/GarageShell.tsx` (grouped sidebar, avatar dropdown menu with Escape/outside-click handling, mobile bottom navigation).
+  - Redesigned `components/Cloud.tsx`, `components/JobPipeline.tsx`, `components/Insights.tsx`, `components/Directory.tsx`, and `components/Finance.tsx` (operational KPI overview, 7-day real invoice revenue chart, 2-column job card workspace, AI repair review panel, spare parts stock table, invoice & payment tables).
+  - Updated `public/sw.js` (`billbol-assets-v3`) and `components/Pwa.tsx` to unregister service workers and clear caches in development mode.
+
+## E2E Regression Fixes (29 November 2026)
+- **Root Causes & Fixes:**
+  - `tests/dictation.spec.ts` (lines 6 & 32): `cloudConfigured()` in `lib/cloud.ts` rejected `NEXT_PUBLIC_SUPABASE_ANON_KEY="synthetic-browser-test-key"` (used by `playwright.config.ts`) and legacy JWT anon keys because it enforced a `/^(sb-|sb_publishable_)/` prefix, causing `Cloud.tsx` to render `<LoginForm />` instead of `GarageShell` and `JobPipeline`. Simplified `cloudConfigured()` to check `Boolean(u && k)`.
+  - `tests/voice.spec.ts` (line 107): `finish()` in `components/Voice.tsx` relied on `stopRecorder()` resolving via `MediaRecorder.onstop` to call `stopTracks()`. When `MediaRecorder.stop()` did not fire `onstop`, microphone tracks were not released synchronously, and cancellation did not explicitly disable Whisper fallback. Updated `finish()` to call `stopTracks()` synchronously on non-fallback completion/cancellation, added an `allowFallback` flag (`false` on `cancel`), and added a 300ms safety timeout in `stopRecorder()`.
+- **Verified Checks after Fixes:**
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: 5 test files passed, 40/40 unit/API tests passed (`engine.test.ts` 26, `finance.test.ts` 3, `provider.groq.test.ts` 5, `production.test.ts` 5, `customer.test.ts` 1).
+  - Playwright E2E (`tests/voice.spec.ts`, `tests/dictation.spec.ts`) and `npm run build` are ready to be re-run directly in Windows PowerShell.
+
+## Smart Mechanic Invitations, Starter Catalogue & Inventory Sync (29 November 2026)
+- **Confirmed Root Cause of `"Invitation unavailable"`:**
+  - `lib/account.ts` (`register`) hardcoded `emailRedirectTo: location.origin + '/login'` and `inviteFromUrl()` stripped `#invite=...` into tab-scoped `sessionStorage`, losing invitation context across email confirmation or new tabs.
+  - `app/invite/page.tsx` rendered `<Cloud />` directly, which only showed `<Onboard />` when the user had zero garages (ignoring invitations for existing accounts).
+  - `billbol_account` (`join` in migration 002) returned the exact same generic `'Invitation unavailable'` exception for malformed, unknown, expired, revoked, already-redeemed, and email-mismatched tokens.
+- **Implemented Improvements:**
+  - **Migration `202611290008_invitations_and_catalogue.sql`:** Forward-only migration adding `mechanic_name`, `role`, `code_hash`, `code_attempts`, and 24-hour default expiration to `public.employee_invitations`; `billbol_account` actions `preview_invite`, `join_code` (with 15-minute 5-attempt rate limiting + brute-force lockout), `resend_invite`, and last-owner removal protection; `spare_parts.active` + `compatibility_note`, `garage_price_list.unit` + `spare_part_id` + `compatibility_note`, `archive_part`, selling price sync trigger, and idempotent owner-only `billbol_import_catalogue` RPC.
+  - **Email & `/invite` Onboarding:** Added `lib/invite-email.ts` and `app/api/team/invite/route.ts` using `BILLBOL_PUBLIC_ORIGIN` for trusted links and Resend (`RESEND_API_KEY`, `EMAIL_FROM`) with honest delivery reporting and copy-link/6-digit code fallback. Created `components/InviteOnboarding.tsx` and updated `app/invite/page.tsx` and `components/Account.tsx` (`TeamSettings`, `Onboard`, `LoginForm`).
+  - **Starter Catalogue & UI:** Added `lib/starter-catalogue.ts` (25 two-wheeler spare parts + 15 service/labour charges + `matchApprovedPrice`), `components/StarterCatalogueModal.tsx` (actual stock defaults to 0, explicit owner price approval, duplicate-safe import), and upgraded Garage Memory (`components/Cloud.tsx`), Inventory (`components/Finance.tsx`), and alias precedence (`lib/engine.ts`).
+- **Verified Checks:**
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: 6 test files passed, **46/46** unit/API/PGlite tests passed (including 6 new tests in `tests/invitations_catalogue.test.ts`).
+  - `npm run test:db`: all 3 PostgreSQL integration suites (`verify.mjs`, `verify-accounts.mjs`, `verify-finance.mjs`) passed through all 8 migrations.
+
+## Final Visual Polish, Branding, Contrast Fixes & Inventory Setup (29 November 2026)
+- **Confirmed CSS & Visual Root Causes:**
+  - **Customer portal dark mode unreadable text:** `app/layout.tsx` imports `app/globals.css` before `app/design-system.css`. `design-system.css` only scoped `.panel` under `.work`, whereas `components/CustomerAccess.tsx` used `<main className="customer-record">` without `.work`, causing `.panel` to inherit `globals.css`'s light `#fffef8` background while `body` had dark-mode `#F5F5F4` text.
+  - **Broken `MarketingPreview` buttons & spacing:** `.marketing-preview`, `.mp-header`, `.mp-beam`, and `.mp-controls` in `components/MarketingPreview.tsx` had no styling in `design-system.css` or `globals.css`, falling back to unstyled browser buttons over the motorcycle photo.
+  - **Underlined / purple visited brand links & clipped collapsed sidebar:** `Brand.tsx` rendered an unstyled `<Link className="brand-word">` without `text-decoration: none` or `color: inherit`, and `.os-compact` hid `.brand-word` completely instead of switching to a compact icon-only mark with centered rail buttons and `overflow-x: hidden`.
+- **Implemented Fixes:**
+  - **Theme, Contrast & Customer Portal:** Updated `app/design-system.css` and `components/CustomerAccess.tsx` with semantic light/dark tokens, WCAG AA badge colors, paper-white `.customer-invoice` preview (`#FFFFFF` / `#171717` / `#52525B`) regardless of theme, complimentary `₹0` clarification label, and explicit `₹0` confirmation guard in `components/Cloud.tsx`.
+  - **Custom `BrandLogo` SVG:** Updated `public/icon.svg` with an original waveform + spanner SVG, created `components/BrandLogo.tsx` (`full`/`compact`, `dark`/`light`/`auto`), and updated `components/Brand.tsx`, `components/AuthShell.tsx`, `components/GarageShell.tsx`, `components/CustomerAccess.tsx`, `lib/invoice-pdf.ts`, and `lib/invite-email.ts`.
+  - **Login Demo & Sidebar:** Styled `.marketing-preview` with `01 / 06` counter, 6-step progress bar, styled Play/Pause + Prev/Next buttons, and `prefers-reduced-motion` support; fixed `.os-compact` sidebar centering and compact logo mark.
+  - **Bulk Stock Setup, Inventory Statuses & Structured Garage Profile (Migration `202611290009_garage_profile_and_bulk_stock.sql`):** Added owner-only idempotent `billbol_bulk_init_stock` RPC and UI (`Use suggested quantities` + explicit confirmation), corrected `Out of stock` / `Low stock` / `In stock` / `Archived` status logic and 4-card metrics without mixing physical units, and replaced the single billing textarea with structured garage profile & invoice fields (`garageName`, `businessCategory`, address, `city`, `state`, `pinCode`, `country`, `phone`, `email`, `gstin`, `taxBps`, `invoicePrefix`, `invoiceNotes`) validated server-side.
+- **Verified Checks:**
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: 7 test files passed, **50/50** unit/API/PGlite tests passed (including 4 new tests in `tests/polish_profile_stock.test.ts`).
+  - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+
+### Customer Portal E2E Regression Fix (`tests/customer.spec.ts`)
+- **Confirmed Root Cause:** During the `components/CustomerAccess.tsx` contrast/layout update, the repair justification line was changed from `<p>Reason for work · {e.reason}</p>` to inline `· Reason: {e.reason}`, and the discount line was changed from `Discount · {money(i.discount_paise)}` to `Discount · −{money(i.discount_paise)}`, causing `tests/customer.spec.ts:19` (`getByText('Reason for work · Pads worn')`) to fail (and would have affected line 26 `Discount · ₹10`).
+- **Fix:** Restored `<p>Reason for work · {e.reason}</p>` as a dedicated paragraph and `Discount · {money(i.discount_paise)}` in `components/CustomerAccess.tsx`.
+- **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` passed **50/50** across 7 test files. Ready to re-run `tests/customer.spec.ts` / full E2E in Windows PowerShell.
