@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
   Check,
@@ -28,7 +29,7 @@ import {
   type InviteSendResponse,
   type Team,
 } from '../lib/account';
-import { cloudConfigured, cloudLogin, cloudSignedIn } from '../lib/cloud';
+import { cloudClient, cloudConfigured, cloudLogin, cloudLogout } from '../lib/cloud';
 import { displayDate } from '../lib/engine';
 import { SixDigitCodeInput } from './InviteOnboarding';
 
@@ -65,19 +66,31 @@ const input = (f: FormData, name: string) => String(f.get(name) || '').trim();
 export function LoginForm({
   onLogin,
   redirectPath,
+  sessionNotice,
 }: {
   onLogin: AfterSignIn;
   redirectPath?: string;
+  sessionNotice?: string;
 }) {
   const [mode, change] = useState<'login' | 'register' | 'recover'>('login');
   const [role, setRole] = useState<'owner' | 'mechanic'>('owner');
   const [visible, show] = useState(false);
+  const [banner, setBanner] = useState(sessionNotice || '');
   const configured = cloudConfigured();
   const { busy, message, isError, run } = useRequest();
 
   useEffect(() => {
+    if (sessionNotice) setBanner(sessionNotice);
+  }, [sessionNotice]);
+
+  useEffect(() => {
     inviteFromUrl();
-    if (new URLSearchParams(location.search).get('mode') === 'register') change('register');
+    const params = new URLSearchParams(location.search);
+    if (params.get('mode') === 'register') change('register');
+    if (params.get('reset') === 'success') {
+      setBanner('Password updated. Sign in with your new password.');
+      history.replaceState(null, '', location.pathname);
+    }
   }, []);
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -136,6 +149,13 @@ export function LoginForm({
             </button>
           ))}
         </div>
+      )}
+
+      {banner && !message && (
+        <p className="notice" role="status" style={{ marginBottom: 14 }}>
+          <CheckCircle size={16} aria-hidden="true" />
+          <span>{banner}</span>
+        </p>
       )}
 
       {!configured && (
@@ -230,50 +250,177 @@ export function LoginForm({
 }
 
 export function Recover() {
+  const router = useRouter();
   const { message, isError, busy, run } = useRequest();
+  const [status, setStatus] = useState<'checking' | 'ready' | 'invalid'>('checking');
+  const [linkError, setLinkError] = useState('');
+  const [showPw, setShowPw] = useState(false);
+
+  useEffect(() => {
+    if (!cloudConfigured()) {
+      setStatus('invalid');
+      setLinkError('Supabase authentication is not configured.');
+      return;
+    }
+
+    let active = true;
+    const client = cloudClient();
+
+    async function checkRecoverySession() {
+      const hashParams = new URLSearchParams(location.hash.slice(1));
+      const searchParams = new URLSearchParams(location.search);
+      const errCode = hashParams.get('error_code') || searchParams.get('error_code');
+      const errDesc = hashParams.get('error_description') || searchParams.get('error_description');
+      const err = hashParams.get('error') || searchParams.get('error');
+
+      if (err || errCode) {
+        if (active) {
+          setStatus('invalid');
+          setLinkError(
+            errCode === 'otp_expired'
+              ? 'This password recovery link has expired. Request a fresh reset link from the sign-in page.'
+              : errDesc || 'This password recovery link is invalid or has already been used.',
+          );
+        }
+        return;
+      }
+
+      const code = searchParams.get('code');
+      if (code) {
+        const { error } = await client.auth.exchangeCodeForSession(code);
+        if (error) {
+          if (active) {
+            setStatus('invalid');
+            setLinkError('This password recovery link is invalid or expired. Request a new reset link.');
+          }
+          return;
+        }
+      }
+
+      const { data } = await client.auth.getSession();
+      if (active) {
+        if (data.session) {
+          setStatus('ready');
+        } else {
+          setStatus('invalid');
+          setLinkError('Open the password recovery link from your email to verify your reset session.');
+        }
+      }
+    }
+
+    const {
+      data: { subscription },
+    } = client.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if ((event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') && session) {
+        setStatus('ready');
+        setLinkError('');
+      }
+    });
+
+    void checkRecoverySession();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
   return (
-    <section className="os-auth-card">
+    <section className="os-auth-card" aria-label="Password recovery">
+      <div style={{ marginBottom: 14 }}>
+        <Brand />
+      </div>
       <h1>Choose a new password</h1>
       <p style={{ margin: '0 0 16px', fontSize: 13.5 }}>
         Set a new password of at least 10 characters for your BillBol account.
       </p>
-      <form
-        style={{ display: 'grid', gap: 14 }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          const pw = String(new FormData(e.currentTarget).get('password') || '');
-          void run(async () => {
-            if (!(await cloudSignedIn())) {
-              throw Error('Open the password recovery link from your email first.');
-            }
-            await updatePassword(pw);
-            return 'Password updated. You can open your garage.';
-          });
-        }}
-      >
-        <label>
-          New password
-          <input
-            name="password"
-            type="password"
-            required
-            minLength={10}
-            maxLength={128}
-            autoComplete="new-password"
-          />
-        </label>
-        <button style={{ width: '100%' }} disabled={busy}>
-          {busy ? 'Saving…' : 'Save new password'}
-        </button>
-      </form>
+
+      {status === 'checking' && (
+        <p className="notice" role="status">
+          <span>Verifying your recovery link…</span>
+        </p>
+      )}
+
+      {status === 'invalid' && (
+        <div className="notice" role="alert" style={{ marginBottom: 14 }}>
+          <AlertCircle size={16} aria-hidden="true" />
+          <span>{linkError}</span>
+        </div>
+      )}
+
+      {status === 'ready' && (
+        <form
+          style={{ display: 'grid', gap: 14 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            const pw = String(f.get('password') || '');
+            const confirmPw = String(f.get('confirmPassword') || '');
+            void run(async () => {
+              if (pw !== confirmPw) {
+                throw Error('Passwords do not match. Re-enter both fields identically.');
+              }
+              await updatePassword(pw);
+              await cloudLogout();
+              router.push('/login?reset=success');
+              return 'Password updated. Redirecting to sign in…';
+            });
+          }}
+        >
+          <div>
+            <label htmlFor="recover-password">
+              New password <span aria-hidden="true">*</span>
+            </label>
+            <div className="os-password-wrap">
+              <input
+                id="recover-password"
+                name="password"
+                type={showPw ? 'text' : 'password'}
+                required
+                minLength={10}
+                maxLength={128}
+                autoComplete="new-password"
+              />
+              <button
+                type="button"
+                className="os-eye-btn"
+                aria-label={showPw ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPw((v) => !v)}
+              >
+                {showPw ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+              </button>
+            </div>
+            <small style={{ display: 'block', marginTop: 4 }}>Minimum 10 characters.</small>
+          </div>
+
+          <label>
+            Confirm new password <span aria-hidden="true">*</span>
+            <input
+              name="confirmPassword"
+              type={showPw ? 'text' : 'password'}
+              required
+              minLength={10}
+              maxLength={128}
+              autoComplete="new-password"
+            />
+          </label>
+
+          <button type="submit" style={{ width: '100%' }} disabled={busy}>
+            {busy ? 'Saving…' : 'Save new password'}
+          </button>
+        </form>
+      )}
+
       {message && (
-        <p className="notice" role={isError ? 'alert' : 'status'}>
+        <p className="notice" role={isError ? 'alert' : 'status'} style={{ marginTop: 14 }}>
+          {isError ? <AlertCircle size={16} aria-hidden="true" /> : <CheckCircle size={16} aria-hidden="true" />}
           <span>{message}</span>
         </p>
       )}
+
       <div className="os-auth-links">
         <Link href="/login" className="os-text-link">
-          Open garage sign-in
+          Back to garage sign-in
         </Link>
       </div>
     </section>

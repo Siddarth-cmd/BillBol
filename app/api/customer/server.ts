@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { createHash } from 'node:crypto';
 import { RequestFailure } from '../garage/server';
+import { resolveAppOrigin } from '../../../lib/origin';
 export const digest = (token:string) => createHash('sha256').update(token).digest('hex');
 export function publicDb(privileged=false) {
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -9,7 +10,8 @@ export function publicDb(privileged=false) {
   return createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
 }
 export function businessConfigured(garage:string){
-  return garage===process.env.WHATSAPP_GARAGE_ID && Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_TEMPLATE_NAME && process.env.WHATSAPP_GRAPH_VERSION?.match(/^v[0-9]+\.[0-9]+$/) && process.env.BILLBOL_PUBLIC_ORIGIN?.startsWith('https://') && process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const origin=resolveAppOrigin();
+  return garage===process.env.WHATSAPP_GARAGE_ID && Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_TEMPLATE_NAME && process.env.WHATSAPP_GRAPH_VERSION?.match(/^v[0-9]+\.[0-9]+$/) && origin?.startsWith('https://') && process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
 const accessBuckets=new Map<string,{until:number,count:number}>();
 export function allowAccess(request:Request){

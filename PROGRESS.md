@@ -194,6 +194,40 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
 - **Fix:** Restored `<p>Reason for work · {e.reason}</p>` as a dedicated paragraph and `Discount · {money(i.discount_paise)}` in `components/CustomerAccess.tsx`.
 - **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` passed **50/50** across 7 test files. Ready to re-run `tests/customer.spec.ts` / full E2E in Windows PowerShell.
 
+## Critical Authentication, Garage Connection & Password Recovery Fix (29 November 2026)
+- **Confirmed Root Causes:**
+  1. **Post-login `"Retry garage connection"` + `"Sign out"` screen:** In `components/Cloud.tsx`, `LoginForm`'s `onLogin` called `setSigned(true)` *before* `await load()`. During the immediate React re-render while `cloudGarage()` was still in flight (or if `cloudGarage()` failed with `401`/network error), `signed` was `true`, `ready` was `true`, and `data` was still `null`, causing `if (!data || !garage)` to render the raw `"Retry garage connection"` + `"Sign out"` fallback. Expired `401` tokens in `localStorage` also left `signed = true` instead of returning to sign-in.
+  2. **Password recovery `"Unable to request password recovery. Try again."`:** `resetEmail()` in `lib/account.ts` caught every Supabase `resetPasswordForEmail()` error (rate limits `429`, unallowlisted `/recover` redirect URL, or unconfigured Supabase Auth SMTP) and replaced it with a single generic message. In `components/Account.tsx`, `Recover()` lacked a confirm-password field, PKCE `?code=` exchange, expired-link error parsing (`error_code=otp_expired`), and post-reset `cloudLogout()` + redirect to `/login`.
+- **Implemented Fixes:**
+  - Replaced boolean `signed`/`ready` flags in `components/Cloud.tsx` with an explicit `WorkspacePhase` state machine (`checking` → `signed_out` / `loading_workspace` → `onboarding` / `ready` / `connection_error`), added automatic `401` session-expired recovery, role-based landing (`owner` → `overview`, `mechanic` → `jobs`), `onAuthStateChange` handling, and a branded Connection Recovery screen with safe diagnostic reference, loading state, and `Sign out`.
+  - Updated `lib/account.ts` (`recoveryRedirectUrl`, `classifyRecoveryError`, `resetEmail`, `updatePassword`) and `components/Account.tsx` (`Recover`, `LoginForm`) with safe error classification (preserving account-enumeration protection), New + Confirm password fields, PKCE/hash recovery session handling, expired-link handling, and post-reset sign-out + redirect to `/login?reset=success`.
+  - Added unit tests in `tests/auth_recovery.test.ts` and E2E tests in `tests/auth-lifecycle.spec.ts`.
+- **Verified Checks:**
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: 8 test files passed, **52/52** unit/API/PGlite tests passed.
+  - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+- **External Configuration Required:**
+  - In **Supabase Dashboard → Authentication → URL Configuration**, add `http://localhost:3000/recover` (local) and `https://<production-domain>/recover` (production) to **Redirect URLs**.
+  - In **Supabase Dashboard → Project Settings → Authentication → SMTP Settings**, configure custom SMTP (e.g. Resend SMTP) so `resetPasswordForEmail()` does not hit Supabase's default 2–4 emails/hour limit.
+
+## Production Origin Configuration, Environment Audit & Health Check (29 November 2026)
+- **Confirmed Root Causes:**
+  - `.env.local` contained a duplicate empty `BILLBOL_PUBLIC_ORIGIN=` line after the populated `BILLBOL_PUBLIC_ORIGIN` entry, overriding it to `""` during Next.js environment loading.
+  - `resolvePublicOrigin()` in `lib/invite-email.ts` and `app/api/customer/share/route.ts` / `app/api/customer/server.ts` checked only `process.env.BILLBOL_PUBLIC_ORIGIN` without falling back to `NEXT_PUBLIC_SITE_URL` or trusted Vercel production variables (`VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL`).
+  - `vercel env ls` inside the sandbox failed with `EPERM` on `AppData\Roaming\xdg.data\com.vercel.cli`, so Vercel environment variables must be verified/updated in the Vercel Dashboard or directly in Windows PowerShell.
+- **Implemented Fixes:**
+  - Created centralized, validated origin resolver `lib/origin.ts` (`resolveAppOrigin`, `describeOriginSource`): prioritizes `BILLBOL_PUBLIC_ORIGIN` → `NEXT_PUBLIC_SITE_URL` → `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL` → `http://localhost:3000` (development only; blocks `localhost` in production and never trusts incoming `Host` headers).
+  - Updated `lib/invite-email.ts`, `app/api/customer/share/route.ts`, and `app/api/customer/server.ts` to use `resolveAppOrigin()`.
+  - Enhanced `sendInvitationEmail()` in `lib/invite-email.ts` to detect Resend `403` / unverified-domain responses and return actionable guidance while preserving the copy-link and 6-digit code fallback.
+  - Created `scripts/check_config.mjs` to safely audit `.env.local` duplicate keys, required/optional env presence, origin validity, SQL migrations (9), and build readiness without printing secret values.
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: detected duplicate empty `BILLBOL_PUBLIC_ORIGIN=` in `.env.local`, verified all required Supabase & Groq keys are present, `RESEND_API_KEY` & `EMAIL_FROM` are present, and 9 migrations (`0001`..`0009`) are ready.
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **8 test files, 54/54 tests passed** (`tests/auth_recovery.test.ts` expanded to 4 tests).
+  - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+
 All six local checks passed on 28 November 2026. Vitest passed 29 tests, all three PostgreSQL suites passed, and Edge passed all 10 browser tests in 31.6 seconds. ESLint, strict TypeScript and the Next.js production build exited successfully. The two current-schema PostgreSQL suites applied all seven migrations from scratch. The original database suite separately tested the baseline schema. The browser suite used controlled speech and customer API responses. The database suite verified customer decisions independently against PostgreSQL.
 
 Verified release acceptance is 6/10 (60%). The four external checks listed above remain open. The build is ready for staging. Hosted database schema, email delivery, cross-device sessions, real workshop recognition, live Gemini extraction, message delivery, and deployed availability remain unverified. The publication branch in migration 007 must be checked on hosted Supabase because the disposable database has no Supabase Realtime service.
@@ -260,3 +294,37 @@ The production baseline is the 29 unit/API tests, three PostgreSQL suites, ten b
 - **Confirmed Root Cause:** During the `components/CustomerAccess.tsx` contrast/layout update, the repair justification line was changed from `<p>Reason for work · {e.reason}</p>` to inline `· Reason: {e.reason}`, and the discount line was changed from `Discount · {money(i.discount_paise)}` to `Discount · −{money(i.discount_paise)}`, causing `tests/customer.spec.ts:19` (`getByText('Reason for work · Pads worn')`) to fail (and would have affected line 26 `Discount · ₹10`).
 - **Fix:** Restored `<p>Reason for work · {e.reason}</p>` as a dedicated paragraph and `Discount · {money(i.discount_paise)}` in `components/CustomerAccess.tsx`.
 - **Verified Checks:** `npm run lint` passed, `npm run typecheck` passed, `npm test` passed **50/50** across 7 test files. Ready to re-run `tests/customer.spec.ts` / full E2E in Windows PowerShell.
+
+## Critical Authentication, Garage Connection & Password Recovery Fix (29 November 2026)
+- **Confirmed Root Causes:**
+  1. **Post-login `"Retry garage connection"` + `"Sign out"` screen:** In `components/Cloud.tsx`, `LoginForm`'s `onLogin` called `setSigned(true)` *before* `await load()`. During the immediate React re-render while `cloudGarage()` was still in flight (or if `cloudGarage()` failed with `401`/network error), `signed` was `true`, `ready` was `true`, and `data` was still `null`, causing `if (!data || !garage)` to render the raw `"Retry garage connection"` + `"Sign out"` fallback. Expired `401` tokens in `localStorage` also left `signed = true` instead of returning to sign-in.
+  2. **Password recovery `"Unable to request password recovery. Try again."`:** `resetEmail()` in `lib/account.ts` caught every Supabase `resetPasswordForEmail()` error (rate limits `429`, unallowlisted `/recover` redirect URL, or unconfigured Supabase Auth SMTP) and replaced it with a single generic message. In `components/Account.tsx`, `Recover()` lacked a confirm-password field, PKCE `?code=` exchange, expired-link error parsing (`error_code=otp_expired`), and post-reset `cloudLogout()` + redirect to `/login`.
+- **Implemented Fixes:**
+  - Replaced boolean `signed`/`ready` flags in `components/Cloud.tsx` with an explicit `WorkspacePhase` state machine (`checking` → `signed_out` / `loading_workspace` → `onboarding` / `ready` / `connection_error`), added automatic `401` session-expired recovery, role-based landing (`owner` → `overview`, `mechanic` → `jobs`), `onAuthStateChange` handling, and a branded Connection Recovery screen with safe diagnostic reference, loading state, and `Sign out`.
+  - Updated `lib/account.ts` (`recoveryRedirectUrl`, `classifyRecoveryError`, `resetEmail`, `updatePassword`) and `components/Account.tsx` (`Recover`, `LoginForm`) with safe error classification (preserving account-enumeration protection), New + Confirm password fields, PKCE/hash recovery session handling, expired-link handling, and post-reset sign-out + redirect to `/login?reset=success`.
+  - Added unit tests in `tests/auth_recovery.test.ts` and E2E tests in `tests/auth-lifecycle.spec.ts`.
+- **Verified Checks:**
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: 8 test files passed, **52/52** unit/API/PGlite tests passed.
+  - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.
+- **External Configuration Required:**
+  - In **Supabase Dashboard → Authentication → URL Configuration**, add `http://localhost:3000/recover` (local) and `https://<production-domain>/recover` (production) to **Redirect URLs**.
+  - In **Supabase Dashboard → Project Settings → Authentication → SMTP Settings**, configure custom SMTP (e.g. Resend SMTP) so `resetPasswordForEmail()` does not hit Supabase's default 2–4 emails/hour limit.
+
+## Production Origin Configuration, Environment Audit & Health Check (29 November 2026)
+- **Confirmed Root Causes:**
+  - `.env.local` contained a duplicate empty `BILLBOL_PUBLIC_ORIGIN=` line after the populated `BILLBOL_PUBLIC_ORIGIN` entry, overriding it to `""` during Next.js environment loading.
+  - `resolvePublicOrigin()` in `lib/invite-email.ts` and `app/api/customer/share/route.ts` / `app/api/customer/server.ts` checked only `process.env.BILLBOL_PUBLIC_ORIGIN` without falling back to `NEXT_PUBLIC_SITE_URL` or trusted Vercel production variables (`VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL`).
+  - `vercel env ls` inside the sandbox failed with `EPERM` on `AppData\Roaming\xdg.data\com.vercel.cli`, so Vercel environment variables must be verified/updated in the Vercel Dashboard or directly in Windows PowerShell.
+- **Implemented Fixes:**
+  - Created centralized, validated origin resolver `lib/origin.ts` (`resolveAppOrigin`, `describeOriginSource`): prioritizes `BILLBOL_PUBLIC_ORIGIN` → `NEXT_PUBLIC_SITE_URL` → `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL` → `http://localhost:3000` (development only; blocks `localhost` in production and never trusts incoming `Host` headers).
+  - Updated `lib/invite-email.ts`, `app/api/customer/share/route.ts`, and `app/api/customer/server.ts` to use `resolveAppOrigin()`.
+  - Enhanced `sendInvitationEmail()` in `lib/invite-email.ts` to detect Resend `403` / unverified-domain responses and return actionable guidance while preserving the copy-link and 6-digit code fallback.
+  - Created `scripts/check_config.mjs` to safely audit `.env.local` duplicate keys, required/optional env presence, origin validity, SQL migrations (9), and build readiness without printing secret values.
+- **Verified Checks:**
+  - `node scripts/check_config.mjs`: detected duplicate empty `BILLBOL_PUBLIC_ORIGIN=` in `.env.local`, verified all required Supabase & Groq keys are present, `RESEND_API_KEY` & `EMAIL_FROM` are present, and 9 migrations (`0001`..`0009`) are ready.
+  - `npm run lint`: passed (0 errors).
+  - `npm run typecheck`: passed (`tsc --noEmit`).
+  - `npm test`: **8 test files, 54/54 tests passed** (`tests/auth_recovery.test.ts` expanded to 4 tests).
+  - `npm run test:db`: all 3 PostgreSQL integration suites passed through all 9 migrations.

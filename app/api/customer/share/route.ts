@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { authenticate, failure, readBody, RequestFailure, respond } from '../../garage/server';
 import { businessConfigured, digest, publicDb } from '../server';
+import { resolveAppOrigin } from '../../../../lib/origin';
 const base={garageId:z.uuid(),jobId:z.uuid()};
 const schema=z.discriminatedUnion('action',[
  z.object({...base,action:z.literal('create'),reason:z.string().trim().max(500)}).strict(),
@@ -18,7 +19,9 @@ export async function POST(request:Request){
   const {data,error}=await db.rpc('billbol_manage_link',{p_garage:input.garageId,p_job:input.jobId,p_action:input.action==='send'?'claim_send':input.action,p_hash:token?digest(token):null,p_reason:input.action==='create'?input.reason:''});
   if(error)throw new RequestFailure(error.code==='42501'?403:409,error.code==='42501'?'Owner access required.':'Action unavailable. Explain any proposed repairs and refresh the job.');
   if(input.action!=='send')return respond({...data,token,businessConfigured:auto});
-  const url=new URL('/customer',process.env.BILLBOL_PUBLIC_ORIGIN!);url.hash='key='+token;
+  const origin=resolveAppOrigin();
+  if(!origin)throw new RequestFailure(503,'Public application origin is not configured.');
+  const url=new URL('/customer',origin);url.hash='key='+token;
   let status='uncertain', message:string|null=null;
   try{
    const result=await fetch('https://graph.facebook.com/'+process.env.WHATSAPP_GRAPH_VERSION+'/'+encodeURIComponent(process.env.WHATSAPP_PHONE_NUMBER_ID!)+'/messages',{

@@ -49,11 +49,14 @@ describe('Smart invitations & email delivery', () => {
     vi.stubEnv('BILLBOL_PUBLIC_ORIGIN', 'https://app.billbol.in/some-path');
     expect(resolvePublicOrigin()).toBe('https://app.billbol.in');
 
+    vi.stubEnv('BILLBOL_PUBLIC_ORIGIN', '');
+    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', '');
+    vi.stubEnv('VERCEL', '');
+    expect(resolvePublicOrigin()).toBeNull();
+
+    vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('BILLBOL_PUBLIC_ORIGIN', 'http://localhost:3000');
     expect(resolvePublicOrigin()).toBe('http://localhost:3000');
-
-    vi.stubEnv('BILLBOL_PUBLIC_ORIGIN', '');
-    expect(resolvePublicOrigin()).toBeNull();
 
     const email = buildInvitationEmail({
       to: 'mohan@garage.in',

@@ -11,13 +11,16 @@ import {
   Copy,
   Download,
   FileText,
+  LogOut,
   Pencil,
   Plus,
   Printer,
+  RefreshCw,
   Search,
   Send,
   Sparkles,
 } from 'lucide-react';
+import Brand from './Brand';
 import Voice from './Voice';
 import TranscriptField from './TranscriptField';
 import { LoginForm, Onboard, TeamSettings, Assignment } from './Account';
@@ -36,7 +39,6 @@ import {
   cloudExtract,
   cloudGarage,
   cloudLogout,
-  cloudSignedIn,
   cloudTranscribe,
   type CloudEntry,
   type CloudJob,
@@ -105,11 +107,25 @@ function asPrice(row: CloudPrice): Price {
   };
 }
 
+type WorkspacePhase =
+  | 'checking'
+  | 'signed_out'
+  | 'loading_workspace'
+  | 'onboarding'
+  | 'ready'
+  | 'connection_error';
+
 export default function Cloud() {
   const [data, setData] = useState<GarageData | null>(null);
   const [userEmail, setUserEmail] = useState<string>('');
-  const [signed, setSigned] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [phase, setPhase] = useState<WorkspacePhase>('checking');
+  const [sessionNotice, setSessionNotice] = useState('');
+  const [connectionError, setConnectionError] = useState<{
+    heading: string;
+    detail: string;
+    code?: string;
+  } | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [selected, select] = useState('');
@@ -124,30 +140,85 @@ export default function Cloud() {
   const intakeStart = useRef<number | null>(null);
   const lock = useRef(false);
   const pending = useRef<{ signature: string; key: ReturnType<typeof crypto.randomUUID> } | null>(null);
+  const phaseRef = useRef<WorkspacePhase>('checking');
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  async function loadWorkspace(id?: string, routeByRole = false): Promise<GarageData | null> {
+    if (!data) setPhase('loading_workspace');
+    setConnectionError(null);
+    try {
+      const result = await cloudGarage(id);
+      setData(result);
+      const active = result.garages.find((g) => g.id === result.garageId) ?? result.garages[0];
+      if (!active) {
+        setPhase('onboarding');
+      } else {
+        if (routeByRole && active.role === 'mechanic') {
+          setSection('jobs');
+        }
+        setPhase('ready');
+      }
+      return result;
+    } catch (e) {
+      if (e instanceof GarageRequestError && e.status === 401) {
+        await cloudLogout().catch(() => {});
+        setData(null);
+        select('');
+        setUserEmail('');
+        setSessionNotice('Your session has expired. Please sign in again.');
+        setPhase('signed_out');
+        return null;
+      }
+      const isAuthz = e instanceof GarageRequestError && e.status === 403;
+      setConnectionError({
+        heading: isAuthz ? 'Garage access denied' : 'Unable to connect to your garage',
+        detail:
+          e instanceof Error
+            ? e.message
+            : 'Could not reach the garage service. Check your connection and retry.',
+        code: e instanceof GarageRequestError ? `HTTP ${e.status}` : 'NETWORK',
+      });
+      setPhase('connection_error');
+      return null;
+    }
+  }
 
   useEffect(() => {
     let active = true;
     async function start() {
+      if (!cloudConfigured()) {
+        if (active) setPhase('signed_out');
+        return;
+      }
       try {
-        if (cloudConfigured() && (await cloudSignedIn())) {
-          const session = await cloudClient().auth.getSession();
-          if (active) {
-            setUserEmail(session.data.session?.user.email ?? '');
-            setSigned(true);
-          }
-          const result = await cloudGarage();
-          if (active) setData(result);
+        const sessionRes = await cloudClient().auth.getSession();
+        const session = sessionRes.data.session;
+        if (!active) return;
+        if (!session) {
+          setPhase('signed_out');
+          return;
         }
+        setUserEmail(session.user.email ?? '');
+        await loadWorkspace(undefined, true);
       } catch (e) {
-        if (active) setMessage(errorText(e));
-      } finally {
-        if (active) setReady(true);
+        if (active) {
+          setConnectionError({
+            heading: 'Unable to verify session',
+            detail: e instanceof Error ? e.message : 'Please check your connection and retry.',
+            code: 'AUTH_INIT',
+          });
+          setPhase('connection_error');
+        }
       }
     }
     void start();
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -160,16 +231,21 @@ export default function Cloud() {
       if (session?.user.email) setUserEmail(session.user.email);
       if (event === 'SIGNED_OUT') {
         setData(null);
-        setSigned(false);
         setUserEmail('');
         select('');
         pending.current = null;
+        setConnectionError(null);
+        setPhase('signed_out');
       } else if (previousUser && nextUser && previousUser !== nextUser) {
         location.reload();
+      } else if (event === 'SIGNED_IN' && session && phaseRef.current === 'signed_out') {
+        setSessionNotice('');
+        void loadWorkspace(undefined, true);
       }
       previousUser = nextUser;
     });
     return () => subscription.unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function load(id?: string) {
@@ -180,6 +256,7 @@ export default function Cloud() {
 
   const garage = data?.garages.find((g) => g.id === data.garageId);
   const activeGarage = garage?.id;
+  const signed = phase === 'ready' || phase === 'onboarding';
 
   useEffect(() => {
     if (!activeGarage || !signed) return;
@@ -205,7 +282,17 @@ export default function Cloud() {
           if (e instanceof GarageRequestError && (e.status === 401 || e.status === 403)) {
             setData(null);
             select('');
-            if (e.status === 401) setSigned(false);
+            if (e.status === 401) {
+              setSessionNotice('Your session has expired. Please sign in again.');
+              setPhase('signed_out');
+            } else {
+              setConnectionError({
+                heading: 'Garage access denied',
+                detail: e.message,
+                code: 'HTTP 403',
+              });
+              setPhase('connection_error');
+            }
           }
         }
       } finally {
@@ -273,8 +360,10 @@ export default function Cloud() {
   const signOut = () =>
     void guarded(async () => {
       await cloudLogout();
-      setSigned(false);
       setData(null);
+      setConnectionError(null);
+      setSessionNotice('');
+      setPhase('signed_out');
       navigate('overview');
       pending.current = null;
     });
@@ -286,48 +375,103 @@ export default function Cloud() {
     </p>
   );
 
-  if (!signed || !ready || !cloudConfigured()) {
+  if (phase === 'checking' || phase === 'loading_workspace') {
     return (
       <AuthShell>
-        {notice}
-        {!ready ? (
-          <p role="status">Checking session…</p>
-        ) : (
-          <LoginForm
-            onLogin={async () => {
-              const session = await cloudClient().auth.getSession();
-              setUserEmail(session.data.session?.user.email ?? '');
-              setSigned(true);
-              await load();
-            }}
-          />
-        )}
+        <section className="os-auth-card" aria-label="Workspace loading">
+          <div style={{ marginBottom: 14 }}>
+            <Brand />
+          </div>
+          <h1 style={{ fontSize: 22 }}>
+            {phase === 'checking' ? 'Checking session…' : 'Opening your garage…'}
+          </h1>
+          <p role="status" style={{ margin: 0 }}>
+            {phase === 'checking'
+              ? 'Verifying your authentication status.'
+              : 'Loading garage membership, job cards, and inventory.'}
+          </p>
+        </section>
       </AuthShell>
     );
   }
 
-  if (!data || !garage) {
+  if (phase === 'signed_out' || !cloudConfigured()) {
     return (
       <AuthShell>
         {notice}
-        <div className="os-auth-card">
-          {!data ? (
-            <button type="button" style={{ width: '100%', marginBottom: 10 }} onClick={() => void guarded(() => load().then(() => {}))}>
-              Retry garage connection
-            </button>
-          ) : (
-            <Onboard
-              onComplete={async (id, options) => {
-                await load(id);
-                if (options?.openStarterCatalogue) {
-                  setSection('price-list');
-                  setShowStarterCatalogue(true);
-                }
-              }}
-            />
+        <LoginForm
+          sessionNotice={sessionNotice}
+          onLogin={async () => {
+            const session = await cloudClient().auth.getSession();
+            setUserEmail(session.data.session?.user.email ?? '');
+            setSessionNotice('');
+            await loadWorkspace(undefined, true);
+          }}
+        />
+      </AuthShell>
+    );
+  }
+
+  if (phase === 'connection_error') {
+    return (
+      <AuthShell>
+        <section className="os-auth-card" aria-label="Garage connection error">
+          <div style={{ marginBottom: 14 }}>
+            <Brand />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+            <AlertCircle size={22} aria-hidden="true" style={{ color: 'var(--bb-error)', flexShrink: 0 }} />
+            <h1 style={{ fontSize: 22, margin: 0 }}>
+              {connectionError?.heading || 'Unable to connect to your garage'}
+            </h1>
+          </div>
+          <p style={{ margin: '0 0 12px', fontSize: 13.5 }}>
+            {connectionError?.detail || 'We could not load your garage workspace. Check your connection and retry.'}
+          </p>
+          {connectionError?.code && (
+            <p style={{ margin: '0 0 16px' }}>
+              <span className="bb-badge bb-badge-neutral">Reference: {connectionError.code}</span>
+            </p>
           )}
-          <button type="button" className="secondary" style={{ width: '100%', marginTop: 10 }} onClick={signOut}>
-            Sign out
+          <div style={{ display: 'grid', gap: 10 }}>
+            <button
+              type="button"
+              disabled={retrying}
+              onClick={() => {
+                setRetrying(true);
+                void loadWorkspace(undefined, true).finally(() => setRetrying(false));
+              }}
+            >
+              <RefreshCw size={15} aria-hidden="true" />
+              <span>{retrying ? 'Connecting…' : 'Retry connection'}</span>
+            </button>
+            <button type="button" className="secondary" disabled={busy || retrying} onClick={signOut}>
+              <LogOut size={15} aria-hidden="true" />
+              <span>Sign out</span>
+            </button>
+          </div>
+        </section>
+      </AuthShell>
+    );
+  }
+
+  if (phase === 'onboarding' || !data || !garage) {
+    return (
+      <AuthShell>
+        {notice}
+        <div style={{ display: 'grid', gap: 10, width: '100%', maxWidth: 460 }}>
+          <Onboard
+            onComplete={async (id, options) => {
+              await loadWorkspace(id, true);
+              if (options?.openStarterCatalogue) {
+                setSection('price-list');
+                setShowStarterCatalogue(true);
+              }
+            }}
+          />
+          <button type="button" className="secondary" style={{ width: '100%' }} onClick={signOut}>
+            <LogOut size={15} aria-hidden="true" />
+            <span>Sign out</span>
           </button>
         </div>
       </AuthShell>

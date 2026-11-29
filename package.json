@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "vitest run tests/engine.test.ts tests/production.test.ts tests/customer.test.ts tests/finance.test.ts tests/provider.groq.test.ts tests/invitations_catalogue.test.ts tests/polish_profile_stock.test.ts",
+    "test": "vitest run tests/engine.test.ts tests/production.test.ts tests/customer.test.ts tests/finance.test.ts tests/provider.groq.test.ts tests/invitations_catalogue.test.ts tests/polish_profile_stock.test.ts tests/auth_recovery.test.ts",
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",

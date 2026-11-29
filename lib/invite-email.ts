@@ -1,3 +1,5 @@
+import { resolveAppOrigin } from './origin';
+
 export type InvitationEmailPayload = {
   to: string;
   mechanicName: string;
@@ -14,25 +16,8 @@ export type EmailDeliveryResult = {
   reason?: string;
 };
 
-/**
- * Resolve trusted public origin strictly from BILLBOL_PUBLIC_ORIGIN.
- * Never derives links from untrusted request Host or X-Forwarded-Host headers.
- */
 export function resolvePublicOrigin(): string | null {
-  const raw = (process.env.BILLBOL_PUBLIC_ORIGIN || '').trim();
-  if (!raw) {
-    return process.env.NODE_ENV === 'production' ? null : 'http://localhost:3000';
-  }
-  try {
-    const parsed = new URL(raw);
-    const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
-    if (parsed.protocol === 'https:' || (isLocal && parsed.protocol === 'http:')) {
-      return parsed.origin;
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  return resolveAppOrigin();
 }
 
 function escapeHtml(value: string): string {
@@ -153,10 +138,23 @@ export async function sendInvitationEmail(payload: InvitationEmailPayload): Prom
       }),
     });
     if (!response.ok) {
+      let detail = '';
+      try {
+        const body = (await response.json()) as { message?: string };
+        if (typeof body?.message === 'string') detail = body.message;
+      } catch {}
+      const lower = detail.toLowerCase();
+      const domainIssue =
+        response.status === 403 ||
+        lower.includes('domain') ||
+        lower.includes('verify') ||
+        lower.includes('testing emails');
       return {
         delivered: false,
         provider: 'resend',
-        reason: `Email provider returned HTTP ${response.status}. Share the invitation link or 6-digit code manually.`,
+        reason: domainIssue
+          ? 'Resend sender domain is not verified for this recipient. Verify your domain in Resend or share the invitation link and 6-digit code manually.'
+          : `Email provider returned HTTP ${response.status}. Share the invitation link or 6-digit code manually.`,
       };
     }
     return { delivered: true, provider: 'resend' };

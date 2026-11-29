@@ -85,16 +85,77 @@ export async function register(email: string, password: string, redirectPath = '
   return Boolean(data.session);
 }
 
+export function recoveryRedirectUrl(): string {
+  const configured = (process.env.NEXT_PUBLIC_SITE_URL || '').trim();
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+      if (parsed.protocol === 'https:' || (isLocal && parsed.protocol === 'http:')) {
+        return parsed.origin + '/recover';
+      }
+    } catch {}
+  }
+  return location.origin + '/recover';
+}
+
+export function classifyRecoveryError(error: {
+  message?: string;
+  status?: number;
+  code?: string;
+}): string {
+  const code = (error.code || '').toLowerCase();
+  const msg = (error.message || '').toLowerCase();
+  const status = error.status ?? 0;
+
+  if (
+    status === 429 ||
+    code.includes('rate_limit') ||
+    msg.includes('rate limit') ||
+    msg.includes('for security purposes')
+  ) {
+    return 'Too many password recovery requests. Please wait a minute and try again.';
+  }
+  if (code.includes('redirect') || msg.includes('redirect')) {
+    return 'Recovery redirect URL (/recover) is not allow-listed in Supabase Authentication URL settings.';
+  }
+  if (
+    status >= 500 ||
+    code.includes('smtp') ||
+    code.includes('unexpected_failure') ||
+    msg.includes('sending recovery email') ||
+    msg.includes('smtp') ||
+    msg.includes('mail')
+  ) {
+    return 'Recovery email could not be sent. Configure custom SMTP in Supabase Authentication settings.';
+  }
+  if (msg.includes('fetch') || msg.includes('network')) {
+    return 'Could not reach the authentication service. Check your connection and try again.';
+  }
+  return 'Unable to request password recovery. Verify Supabase Auth URL and SMTP settings and try again.';
+}
+
 export async function resetEmail(email: string) {
-  const { error } = await cloudClient().auth.resetPasswordForEmail(email, {
-    redirectTo: location.origin + '/recover',
+  const { error } = await cloudClient().auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: recoveryRedirectUrl(),
   });
-  if (error) throw Error('Unable to request password recovery. Try again.');
+  if (error) {
+    throw Error(classifyRecoveryError(error));
+  }
 }
 
 export async function updatePassword(password: string) {
   const { error } = await cloudClient().auth.updateUser({ password });
-  if (error) throw Error('Unable to update password. Open a fresh recovery email and try again.');
+  if (error) {
+    const msg = error.message?.toLowerCase() || '';
+    if (msg.includes('same password') || msg.includes('different from the old')) {
+      throw Error('Choose a new password that is different from your previous password.');
+    }
+    if (msg.includes('session') || msg.includes('expired') || msg.includes('jwt')) {
+      throw Error('Your recovery link has expired. Request a new password reset email.');
+    }
+    throw Error(error.message || 'Unable to update password. Open a fresh recovery email and try again.');
+  }
 }
 
 export function clearPendingInvite() {
